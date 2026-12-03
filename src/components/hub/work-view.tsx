@@ -4,11 +4,8 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   Briefcase,
-  Clock,
-  Play,
   Plus,
   Receipt,
-  Square,
   Trash2,
 } from "lucide-react";
 import {
@@ -40,23 +37,19 @@ import {
   formatCurrency,
   formatCurrencyExact,
   formatDuration,
-  formatElapsedTimer,
   formatShortDate,
 } from "@/lib/format";
-import type { HubSnapshot } from "@/lib/types";
+import { TimeClock } from "@/components/hub/time-clock";
+import type { HubSnapshot, UserSettings } from "@/lib/types";
 
 interface WorkViewProps {
   snapshot: HubSnapshot;
   analytics: HubAnalytics;
   elapsedSeconds: number;
   busy: boolean;
-  onClockIn: (payload: {
-    client: string;
-    project: string;
-    hourlyRate: number;
-    notes: string;
-  }) => Promise<void>;
-  onClockOut: (sessionId: string, notes?: string) => Promise<void>;
+  onClockIn: (payload: { client: string; project: string; hourlyRate: number }) => Promise<void>;
+  onClockOut: (sessionId: string) => Promise<void>;
+  onSaveSettings: (patch: Partial<UserSettings>) => Promise<void>;
   onLogManualShift: (payload: {
     client: string;
     project: string;
@@ -83,6 +76,7 @@ export function WorkView({
   busy,
   onClockIn,
   onClockOut,
+  onSaveSettings,
   onLogManualShift,
   onDeleteSession,
   onLogWorkExpense,
@@ -92,12 +86,6 @@ export function WorkView({
   const { settings, today } = snapshot;
   const currency = settings.currency;
   const active = analytics.activeSession;
-
-  const [client, setClient] = useState(snapshot.workSessions[0]?.client || "Client Work");
-  const [project, setProject] = useState(snapshot.workSessions[0]?.project || "");
-  const [hourlyRate, setHourlyRate] = useState(String(settings.defaultHourlyRate));
-  const [notes, setNotes] = useState("");
-  const [clockOutNotes, setClockOutNotes] = useState("");
 
   // Manual Shift modal
   const [manualOpen, setManualOpen] = useState(false);
@@ -119,7 +107,6 @@ export function WorkView({
     txDate: today,
   });
 
-  const liveEarned = active ? (elapsedSeconds / 3600) * active.hourlyRate : 0;
   const completedSessions = snapshot.workSessions.filter((s) => s.clockOut !== null);
   const workExpenses = snapshot.transactions.filter((t) => t.source === "work_expense");
 
@@ -135,17 +122,6 @@ export function WorkView({
       (analytics.work.monthGrossEarnings / Math.max(1, settings.monthlyIncomeGoal)) * 100,
     ),
   );
-
-  async function handleClockInSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await onClockIn({
-      client: client.trim() || "General",
-      project: project.trim(),
-      hourlyRate: Number(hourlyRate) || settings.defaultHourlyRate,
-      notes: notes.trim(),
-    });
-    setNotes("");
-  }
 
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -215,119 +191,15 @@ export function WorkView({
         </div>
       </div>
 
-      {/* Live Shift Time Clock */}
-      <Card className={active ? "border-indigo-500/50 bg-indigo-500/[0.04]" : ""}>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center justify-between text-base">
-            <span className="flex items-center gap-2">
-              <Clock className="size-4 text-indigo-600 dark:text-indigo-400" />
-              {active ? "Active Work Session" : "Time Clock"}
-            </span>
-            <Badge variant="outline" className="text-xs font-normal">
-              Auto-syncs to Finances on Clock Out
-            </Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {active ? (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-semibold">{active.client}</span>
-                    {active.project && (
-                      <Badge variant="secondary">{active.project}</Badge>
-                    )}
-                    <Badge variant="outline" className="tabular-nums">
-                      {formatCurrency(active.hourlyRate, currency)}/hr
-                    </Badge>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-baseline gap-4">
-                    <span className="font-mono text-4xl font-bold tracking-tight tabular-nums">
-                      {formatElapsedTimer(elapsedSeconds)}
-                    </span>
-                    <span className="text-lg font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
-                      +{formatCurrencyExact(liveEarned, currency)}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2 sm:w-80">
-                  <Input
-                    value={clockOutNotes}
-                    onChange={(e) => setClockOutNotes(e.target.value)}
-                    placeholder="What did you accomplish this shift?"
-                  />
-                  <Button
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={async () => {
-                      await onClockOut(active.id, clockOutNotes.trim() || undefined);
-                      setClockOutNotes("");
-                    }}
-                    className="gap-2"
-                  >
-                    <Square className="size-4 fill-current" />
-                    Clock Out &amp; Save Earnings
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleClockInSubmit} className="grid grid-cols-1 gap-3 md:grid-cols-12">
-              <div className="space-y-1 md:col-span-3">
-                <Label htmlFor="w-client">Client</Label>
-                <Input
-                  id="w-client"
-                  value={client}
-                  onChange={(e) => setClient(e.target.value)}
-                  placeholder="e.g. Northstar Studio"
-                  required
-                />
-              </div>
-              <div className="space-y-1 md:col-span-3">
-                <Label htmlFor="w-project">Project</Label>
-                <Input
-                  id="w-project"
-                  value={project}
-                  onChange={(e) => setProject(e.target.value)}
-                  placeholder="e.g. Q4 Redesign"
-                />
-              </div>
-              <div className="space-y-1 md:col-span-2">
-                <Label htmlFor="w-rate">Hourly Rate</Label>
-                <Input
-                  id="w-rate"
-                  type="number"
-                  step="0.5"
-                  value={hourlyRate}
-                  onChange={(e) => setHourlyRate(e.target.value)}
-                  className="tabular-nums"
-                  required
-                />
-              </div>
-              <div className="space-y-1 md:col-span-2">
-                <Label htmlFor="w-notes">Focus Note</Label>
-                <Input
-                  id="w-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional"
-                />
-              </div>
-              <div className="flex items-end md:col-span-2">
-                <Button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
-                >
-                  <Play className="size-4 fill-current" />
-                  Clock In
-                </Button>
-              </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+      <TimeClock
+        settings={settings}
+        active={active}
+        elapsedSeconds={elapsedSeconds}
+        busy={busy}
+        onClockIn={onClockIn}
+        onClockOut={onClockOut}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

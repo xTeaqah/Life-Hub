@@ -615,7 +615,6 @@ export function LifeHubApp() {
                   +{formatCurrencyExact(activeShiftEarned, snapshot.settings.currency)}
                 </span>
               </div>
-              <p className="mt-1 truncate text-xs font-medium">{activeShift.client}</p>
               <p className="mt-0.5 font-mono text-base font-bold tabular-nums">
                 {formatElapsedTimer(elapsedSeconds)}
               </p>
@@ -771,6 +770,7 @@ export function LifeHubApp() {
                 onNavigate={setActiveTab}
                 onClockIn={handleClockIn}
                 onClockOut={handleClockOut}
+                onSaveSettings={handleSaveSettings}
                 onToggleSupplement={handleToggleSupplement}
                 onQuickWeighIn={async (weight) =>
                   handleLogMetric({
@@ -795,6 +795,7 @@ export function LifeHubApp() {
                 busy={busy}
                 onClockIn={handleClockIn}
                 onClockOut={handleClockOut}
+                onSaveSettings={handleSaveSettings}
                 onLogManualShift={handleLogManualShift}
                 onDeleteSession={handleDeleteSession}
                 onLogWorkExpense={async (exp) =>

@@ -6,15 +6,12 @@ import {
   ArrowRight,
   Briefcase,
   Check,
-  Clock,
   Dumbbell,
   Flame,
   HeartPulse,
   Pill,
-  Play,
   Scale,
   Sparkles,
-  Square,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -26,12 +23,11 @@ import { Progress } from "@/components/ui/progress";
 import type { HubAnalytics } from "@/lib/analytics";
 import {
   formatCurrency,
-  formatCurrencyExact,
   formatDuration,
-  formatElapsedTimer,
   formatWeight,
 } from "@/lib/format";
-import type { HubSnapshot, WorkoutRoutine } from "@/lib/types";
+import { TimeClock } from "@/components/hub/time-clock";
+import type { HubSnapshot, UserSettings, WorkoutRoutine } from "@/lib/types";
 
 export type HubSection = "overview" | "work" | "finances" | "gym" | "health";
 
@@ -47,6 +43,7 @@ interface OverviewViewProps {
     hourlyRate: number;
   }) => Promise<void>;
   onClockOut: (sessionId: string) => Promise<void>;
+  onSaveSettings: (patch: Partial<UserSettings>) => Promise<void>;
   onToggleSupplement: (supplementId: string, taken: boolean) => Promise<void>;
   onQuickWeighIn: (weight: number) => Promise<void>;
   onStartRoutine: (routine: WorkoutRoutine) => void;
@@ -60,6 +57,7 @@ export function OverviewView({
   onNavigate,
   onClockIn,
   onClockOut,
+  onSaveSettings,
   onToggleSupplement,
   onQuickWeighIn,
   onStartRoutine,
@@ -69,21 +67,10 @@ export function OverviewView({
   const unit = settings.weightUnit;
   const active = analytics.activeSession;
 
-  const [quickClient, setQuickClient] = useState(
-    snapshot.workSessions[0]?.client || "Client Work",
-  );
-  const [quickProject, setQuickProject] = useState(
-    snapshot.workSessions[0]?.project || "Deep Work",
-  );
-  const [quickRate, setQuickRate] = useState(String(settings.defaultHourlyRate));
   const [quickWeight, setQuickWeight] = useState(
     analytics.health.latestMetric ? String(analytics.health.latestMetric.weight) : "",
   );
   const [savingWeight, setSavingWeight] = useState(false);
-
-  const liveEarned = active
-    ? (elapsedSeconds / 3600) * active.hourlyRate
-    : 0;
 
   const greeting = getGreeting();
   const displayName = settings.displayName || snapshot.viewer.name || "there";
@@ -157,122 +144,15 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Live Work Clock-In / Clock-Out Command Strip */}
-      <Card
-        className={
-          active
-            ? "border-indigo-500/40 bg-indigo-500/[0.04] shadow-sm"
-            : "shadow-xs"
-        }
-      >
-        <CardContent className="p-4 sm:p-5">
-          {active ? (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3.5">
-                <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-                  <Clock className="size-5" />
-                  <span className="absolute -top-1 -right-1 flex size-3">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex size-3 rounded-full bg-emerald-500" />
-                  </span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">{active.client}</span>
-                    {active.project && (
-                      <span className="text-xs text-muted-foreground">
-                        • {active.project}
-                      </span>
-                    )}
-                    <Badge
-                      variant="outline"
-                      className="border-indigo-500/30 text-indigo-600 dark:text-indigo-400"
-                    >
-                      {formatCurrency(active.hourlyRate, currency)}/hr
-                    </Badge>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-3">
-                    <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums">
-                      {formatElapsedTimer(elapsedSeconds)}
-                    </span>
-                    <span className="text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
-                      +{formatCurrencyExact(liveEarned, currency)} earned so far
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="destructive"
-                  disabled={busy}
-                  onClick={() => onClockOut(active.id)}
-                  className="gap-2"
-                >
-                  <Square className="size-3.5 fill-current" />
-                  Clock Out &amp; Sync to Finances
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                await onClockIn({
-                  client: quickClient.trim() || "Client Work",
-                  project: quickProject.trim(),
-                  hourlyRate: Number(quickRate) || settings.defaultHourlyRate,
-                });
-              }}
-              className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                  <Briefcase className="size-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold">Ready to clock in?</p>
-                  <p className="text-xs text-muted-foreground">
-                    Clocking out automatically records your shift income in Finances.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  value={quickClient}
-                  onChange={(e) => setQuickClient(e.target.value)}
-                  placeholder="Client"
-                  className="h-9 w-36 sm:w-40"
-                  aria-label="Client name"
-                />
-                <Input
-                  value={quickProject}
-                  onChange={(e) => setQuickProject(e.target.value)}
-                  placeholder="Project"
-                  className="h-9 w-36 sm:w-44"
-                  aria-label="Project name"
-                />
-                <Input
-                  type="number"
-                  step="1"
-                  value={quickRate}
-                  onChange={(e) => setQuickRate(e.target.value)}
-                  placeholder="Rate/hr"
-                  className="h-9 w-24 tabular-nums"
-                  aria-label="Hourly rate"
-                />
-                <Button
-                  type="submit"
-                  disabled={busy}
-                  className="h-9 gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
-                >
-                  <Play className="size-3.5 fill-current" />
-                  Clock In
-                </Button>
-              </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+      <TimeClock
+        settings={settings}
+        active={active}
+        elapsedSeconds={elapsedSeconds}
+        busy={busy}
+        onClockIn={onClockIn}
+        onClockOut={onClockOut}
+        onSaveSettings={onSaveSettings}
+      />
 
       {/* 4 Core Pillar Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
