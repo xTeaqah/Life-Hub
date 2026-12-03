@@ -24,6 +24,34 @@ env -u DATABASE_URL npm run dev
 
 Local development runs against an in-memory PGlite Postgres database automatically (no database setup required). When `DATABASE_URL` is configured in production, it connects to Postgres and applies SQL migrations in `migrations/` during `npm run build`.
 
+## Sign-in
+
+Life Hub is a single-owner app, and every API route requires a signed-in viewer. How you sign in depends on where it runs:
+
+- **Cursor hosting**: Cursor's own sign-in is used automatically.
+- **Anywhere else (Railway, a VPS, etc.)**: set `APP_PASSWORD`. Visitors see a password screen, and a successful login sets a signed, HttpOnly session cookie that lasts 30 days. Changing `APP_PASSWORD` signs every device out. Optionally set `SESSION_SECRET` (any long random string) to add an extra signing secret. Repeated wrong passwords are throttled.
+- **Local dev** (`npm run dev`): no sign-in; a simulated viewer is used.
+- **A production server with no `APP_PASSWORD` set** refuses to serve any data (HTTP 503) rather than running open.
+
+Use a long, unique password: it is the only thing protecting your data.
+
+## Deploy on Railway
+
+1. Create a Railway project, add a **PostgreSQL** database, and add this repo (GitHub deploy, or `railway up`) as a service. `railway.json` already sets the build, start and health-check commands, and runs `scripts/migrate.mjs` before each deploy.
+2. On the app service, set variables:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   - `APP_PASSWORD` = your sign-in password
+   - `CRON_SECRET` = a long random string (for scheduled reminders)
+   - optional: `SESSION_SECRET`, `VAPID_SUBJECT` (for example `mailto:you@example.com`)
+3. Under Settings, then Networking, generate a public domain. Open it on your iPhone in Safari and use Add to Home Screen.
+4. For reminders, add a Railway Cron service per reminder kind that runs:
+
+   ```bash
+   curl -fsS -X POST "https://YOUR-DOMAIN/api/notifications/run?kind=tasks" -H "Authorization: Bearer $CRON_SECRET"
+   ```
+
+   (repeat with `kind=tablets` and `kind=shift` on their own schedules).
+
 ## Push Notifications
 
 The bell icon opens **Notifications**, where each device can turn push on, send a test, or turn it off. On iPhone this only works once Life Hub has been added to the Home Screen (iOS 16.4+) and opened from that icon.

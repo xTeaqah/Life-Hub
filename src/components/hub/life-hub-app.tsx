@@ -11,6 +11,7 @@ import {
   HeartPulse,
   LayoutGrid,
   ListTodo,
+  LogOut,
   Moon,
   RefreshCw,
   Settings2,
@@ -40,6 +41,7 @@ import { HealthView } from "./health-view";
 import { type HubSection, OverviewView } from "./overview-view";
 import { NotificationsDialog } from "./notifications-dialog";
 import { SettingsDialog } from "./settings-dialog";
+import { SignInScreen } from "./sign-in-screen";
 import { type NewTodoPayload, TodosView } from "./todos-view";
 import { WorkView } from "./work-view";
 
@@ -94,10 +96,19 @@ const NAV_ITEMS: {
   },
 ];
 
+async function describeFailure(res: Response): Promise<{ mode: string | null; message: string }> {
+  const body = (await res.json().catch(() => null)) as { error?: string; mode?: string } | null;
+  return {
+    mode: body?.mode ?? null,
+    message: body?.error ?? `Failed to load hub (${res.status})`,
+  };
+}
+
 export function LifeHubApp() {
   const [snapshot, setSnapshot] = useState<HubSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
+  const [passwordSignIn, setPasswordSignIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<HubSection>("overview");
@@ -148,13 +159,15 @@ export function LifeHubApp() {
   const fetchHub = useCallback(async () => {
     try {
       const res = await fetch("/api/hub", { cache: "no-store" });
-      if (res.status === 401 || res.status === 403) {
-        setAuthRequired(true);
-        setLoading(false);
-        return;
-      }
       if (!res.ok) {
-        throw new Error(`Failed to load hub (${res.status})`);
+        const failure = await describeFailure(res);
+        if (res.status === 401 || res.status === 403) {
+          setPasswordSignIn(failure.mode === "password");
+          setAuthRequired(true);
+          setLoading(false);
+          return;
+        }
+        throw new Error(failure.message);
       }
       const data = (await res.json()) as HubSnapshot;
       setSnapshot(data);
@@ -172,12 +185,15 @@ export function LifeHubApp() {
     fetch("/api/hub", { cache: "no-store" })
       .then(async (res) => {
         if (!active) return;
-        if (res.status === 401 || res.status === 403) {
-          setAuthRequired(true);
-          return;
-        }
         if (!res.ok) {
-          throw new Error(`Failed to load hub (${res.status})`);
+          const failure = await describeFailure(res);
+          if (!active) return;
+          if (res.status === 401 || res.status === 403) {
+            setPasswordSignIn(failure.mode === "password");
+            setAuthRequired(true);
+            return;
+          }
+          throw new Error(failure.message);
         }
         const data = (await res.json()) as HubSnapshot;
         if (!active) return;
@@ -538,6 +554,13 @@ export function LifeHubApp() {
     await mutate("/api/todos", { method: "DELETE" }, "Completed tasks cleared");
   }
 
+  async function handleSignOut() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setSnapshot(null);
+    setPasswordSignIn(true);
+    setAuthRequired(true);
+  }
+
   function handleStartRoutineFromOverview(routine: WorkoutRoutine) {
     setRoutineToStart(routine);
     setActiveTab("gym");
@@ -557,6 +580,10 @@ export function LifeHubApp() {
         </div>
       </div>
     );
+  }
+
+  if (authRequired && passwordSignIn) {
+    return <SignInScreen onSignedIn={fetchHub} />;
   }
 
   // Signed-out fallback state
@@ -696,6 +723,18 @@ export function LifeHubApp() {
               {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
               {darkMode ? "Light Mode" : "Dark Mode"}
             </Button>
+            {snapshot.viewer.authMode === "password" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleSignOut()}
+                className="w-full justify-start gap-2"
+              >
+                <LogOut className="size-4" />
+                Sign out
+              </Button>
+            )}
           </div>
         </aside>
 
@@ -764,6 +803,7 @@ export function LifeHubApp() {
               <SettingsDialog
                 settings={snapshot.settings}
                 onSave={handleSaveSettings}
+                onSignOut={snapshot.viewer.authMode === "password" ? handleSignOut : undefined}
                 trigger={
                   <Button
                     type="button"

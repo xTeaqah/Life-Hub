@@ -336,6 +336,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
       email: viewer.email,
       simulated: viewer.simulated,
       stage: viewer.stage,
+      authMode: viewer.authMode,
     },
     today: toISODate(new Date()),
     settings,

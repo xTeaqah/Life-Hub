@@ -23,6 +23,7 @@ export interface ViewerInfo {
   email: string;
   simulated: boolean;
   stage: "production" | "preview";
+  authMode: "cursor" | "password" | "dev";
 }
 
 export interface WorkSession {

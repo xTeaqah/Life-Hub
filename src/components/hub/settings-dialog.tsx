@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Settings2 } from "lucide-react";
+import { LogOut, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,10 +25,11 @@ import type { CurrencyCode, UserSettings, WeightUnit } from "@/lib/types";
 interface SettingsDialogProps {
   settings: UserSettings;
   onSave: (patch: Partial<UserSettings>) => Promise<void>;
+  onSignOut?: () => Promise<void>;
   trigger?: React.ReactNode;
 }
 
-export function SettingsDialog({ settings, onSave, trigger }: SettingsDialogProps) {
+export function SettingsDialog({ settings, onSave, onSignOut, trigger }: SettingsDialogProps) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -286,6 +287,20 @@ export function SettingsDialog({ settings, onSave, trigger }: SettingsDialogProp
           </div>
 
           <DialogFooter>
+            {onSignOut && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="gap-2 sm:mr-auto"
+                onClick={() => {
+                  setOpen(false);
+                  void onSignOut();
+                }}
+              >
+                <LogOut className="size-4" />
+                Sign out
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
