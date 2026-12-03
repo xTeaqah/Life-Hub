@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Bell,
   Briefcase,
   CheckCircle2,
   Clock,
   Dumbbell,
   HeartPulse,
   LayoutGrid,
+  ListTodo,
   Moon,
   RefreshCw,
   Settings2,
@@ -36,7 +38,9 @@ import { FinancesView } from "./finances-view";
 import { GymView } from "./gym-view";
 import { HealthView } from "./health-view";
 import { type HubSection, OverviewView } from "./overview-view";
+import { NotificationsDialog } from "./notifications-dialog";
 import { SettingsDialog } from "./settings-dialog";
+import { type NewTodoPayload, TodosView } from "./todos-view";
 import { WorkView } from "./work-view";
 
 const NAV_ITEMS: {
@@ -52,6 +56,13 @@ const NAV_ITEMS: {
     shortLabel: "Home",
     icon: LayoutGrid,
     activeClass: "text-foreground",
+  },
+  {
+    id: "todos",
+    label: "To-Do",
+    shortLabel: "To-Do",
+    icon: ListTodo,
+    activeClass: "text-sky-600 dark:text-sky-400",
   },
   {
     id: "work",
@@ -495,6 +506,38 @@ export function LifeHubApp() {
     );
   }
 
+  async function handleAddTodo(payload: NewTodoPayload) {
+    await mutate(
+      "/api/todos",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      "Task added",
+    );
+  }
+
+  async function handleToggleTodo(id: string, completed: boolean) {
+    await mutate(
+      `/api/todos/${id}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ completed }),
+      },
+      completed ? "Task completed" : "Task reopened",
+    );
+  }
+
+  async function handleDeleteTodo(id: string) {
+    await mutate(`/api/todos/${id}`, { method: "DELETE" }, "Task deleted");
+  }
+
+  async function handleClearCompletedTodos() {
+    await mutate("/api/todos", { method: "DELETE" }, "Completed tasks cleared");
+  }
+
   function handleStartRoutineFromOverview(routine: WorkoutRoutine) {
     setRoutineToStart(routine);
     setActiveTab("gym");
@@ -632,6 +675,7 @@ export function LifeHubApp() {
 
           <div className="space-y-1 border-t p-3">
             <SettingsDialog settings={snapshot.settings} onSave={handleSaveSettings} />
+            <NotificationsDialog />
             <Button
               type="button"
               variant="ghost"
@@ -704,6 +748,19 @@ export function LifeHubApp() {
               >
                 {darkMode ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </Button>
+              <NotificationsDialog
+                trigger={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label="Notifications"
+                  >
+                    <Bell className="size-4" />
+                  </Button>
+                }
+              />
               <SettingsDialog
                 settings={snapshot.settings}
                 onSave={handleSaveSettings}
@@ -772,6 +829,7 @@ export function LifeHubApp() {
                 onClockOut={handleClockOut}
                 onSaveSettings={handleSaveSettings}
                 onToggleSupplement={handleToggleSupplement}
+                onToggleTodo={handleToggleTodo}
                 onQuickWeighIn={async (weight) =>
                   handleLogMetric({
                     logDate: snapshot.today,
@@ -784,6 +842,17 @@ export function LifeHubApp() {
                   })
                 }
                 onStartRoutine={handleStartRoutineFromOverview}
+              />
+            )}
+
+            {activeTab === "todos" && (
+              <TodosView
+                snapshot={snapshot}
+                busy={busy}
+                onAddTodo={handleAddTodo}
+                onToggleTodo={handleToggleTodo}
+                onDeleteTodo={handleDeleteTodo}
+                onClearCompleted={handleClearCompletedTodos}
               />
             )}
 
@@ -884,7 +953,7 @@ export function LifeHubApp() {
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur-lg lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
