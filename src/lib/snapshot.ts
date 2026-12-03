@@ -12,6 +12,8 @@ import type {
   RoutineExercise,
   Supplement,
   SupplementLog,
+  Todo,
+  TodoPriority,
   UserSettings,
   WealthGoal,
   WeightUnit,
@@ -37,6 +39,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     mealRows,
     suppRows,
     suppLogRows,
+    todoRows,
   ] = await Promise.all([
     sql<Record<string, unknown>>(
       `select display_name, currency, weight_unit, default_hourly_rate, tax_rate_percent,
@@ -132,6 +135,15 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
        where owner_sub = $1
        order by log_date desc
        limit 600`,
+      [viewer.ownerSub],
+    ),
+    sql<Record<string, unknown>>(
+      `select id, title, to_char(due_date, 'YYYY-MM-DD') as due_date, priority, area,
+              completed_at, is_sample
+       from todos
+       where owner_sub = $1
+       order by created_at desc
+       limit 500`,
       [viewer.ownerSub],
     ),
   ]);
@@ -300,12 +312,23 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     isSample: Boolean(r.is_sample),
   }));
 
+  const todos: Todo[] = todoRows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    dueDate: r.due_date ? String(r.due_date) : null,
+    priority: String(r.priority) as TodoPriority,
+    area: String(r.area),
+    completedAt: r.completed_at ? new Date(String(r.completed_at)).toISOString() : null,
+    isSample: Boolean(r.is_sample),
+  }));
+
   const hasSampleData =
     workSessions.some((x) => x.isSample) ||
     transactions.some((x) => x.isSample) ||
     workouts.some((x) => x.isSample) ||
     bodyMetrics.some((x) => x.isSample) ||
-    supplements.some((x) => x.isSample);
+    supplements.some((x) => x.isSample) ||
+    todos.some((x) => x.isSample);
 
   return {
     viewer: {
@@ -327,5 +350,6 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     meals,
     supplements,
     supplementLogs,
+    todos,
   };
 }

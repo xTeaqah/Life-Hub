@@ -9,6 +9,7 @@ import {
   Dumbbell,
   Flame,
   HeartPulse,
+  ListTodo,
   Pill,
   Scale,
   Sparkles,
@@ -27,9 +28,10 @@ import {
   formatWeight,
 } from "@/lib/format";
 import { TimeClock } from "@/components/hub/time-clock";
+import { sortOpenTodos } from "@/components/hub/todos-view";
 import type { HubSnapshot, UserSettings, WorkoutRoutine } from "@/lib/types";
 
-export type HubSection = "overview" | "work" | "finances" | "gym" | "health";
+export type HubSection = "overview" | "todos" | "work" | "finances" | "gym" | "health";
 
 interface OverviewViewProps {
   snapshot: HubSnapshot;
@@ -45,6 +47,7 @@ interface OverviewViewProps {
   onClockOut: (sessionId: string) => Promise<void>;
   onSaveSettings: (patch: Partial<UserSettings>) => Promise<void>;
   onToggleSupplement: (supplementId: string, taken: boolean) => Promise<void>;
+  onToggleTodo: (id: string, completed: boolean) => Promise<void>;
   onQuickWeighIn: (weight: number) => Promise<void>;
   onStartRoutine: (routine: WorkoutRoutine) => void;
 }
@@ -59,6 +62,7 @@ export function OverviewView({
   onClockOut,
   onSaveSettings,
   onToggleSupplement,
+  onToggleTodo,
   onQuickWeighIn,
   onStartRoutine,
 }: OverviewViewProps) {
@@ -71,6 +75,11 @@ export function OverviewView({
     analytics.health.latestMetric ? String(analytics.health.latestMetric.weight) : "",
   );
   const [savingWeight, setSavingWeight] = useState(false);
+
+  const dueTodos = sortOpenTodos(
+    snapshot.todos.filter((t) => !t.completedAt && t.dueDate !== null && t.dueDate <= today),
+  );
+  const openTodoCount = snapshot.todos.filter((t) => !t.completedAt).length;
 
   const greeting = getGreeting();
   const displayName = settings.displayName || snapshot.viewer.name || "there";
@@ -153,6 +162,63 @@ export function OverviewView({
         onClockOut={onClockOut}
         onSaveSettings={onSaveSettings}
       />
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <span className="flex size-7 items-center justify-center rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <ListTodo className="size-4" />
+            </span>
+            Today&apos;s Tasks
+          </CardTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 text-xs text-muted-foreground"
+            onClick={() => onNavigate("todos")}
+          >
+            {openTodoCount} open
+            <ArrowRight className="size-3.5" />
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-1">
+          {dueTodos.length === 0 ? (
+            <p className="py-1 text-sm text-muted-foreground">
+              Nothing due today. Add a task with a due date and it will show up here.
+            </p>
+          ) : (
+            dueTodos.slice(0, 5).map((todo) => (
+              <div key={todo.id} className="flex items-center gap-3 py-1">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={false}
+                  aria-label={`Complete "${todo.title}"`}
+                  disabled={busy}
+                  onClick={() => void onToggleTodo(todo.id, true)}
+                  className="size-5 shrink-0 rounded-full border-2 border-muted-foreground/40 transition-colors hover:border-emerald-500"
+                />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{todo.title}</span>
+                {todo.dueDate !== null && todo.dueDate < today && (
+                  <Badge variant="secondary" className="text-[10px] text-red-600 dark:text-red-400">
+                    Overdue
+                  </Badge>
+                )}
+              </div>
+            ))
+          )}
+          {dueTodos.length > 5 && (
+            <button
+              type="button"
+              onClick={() => onNavigate("todos")}
+              className="pt-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              +{dueTodos.length - 5} more
+            </button>
+          )}
+        </CardContent>
+      </Card>
 
       {/* 4 Core Pillar Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">

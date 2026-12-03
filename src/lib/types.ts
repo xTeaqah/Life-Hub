@@ -153,6 +153,20 @@ export interface SupplementLog {
   isSample: boolean;
 }
 
+export type TodoPriority = "low" | "normal" | "high";
+
+export const TODO_AREAS = ["Life", "Work", "Finances", "Gym", "Health"] as const;
+
+export interface Todo {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  priority: TodoPriority;
+  area: string;
+  completedAt: string | null;
+  isSample: boolean;
+}
+
 export interface HubSnapshot {
   viewer: ViewerInfo;
   today: string;
@@ -168,4 +182,5 @@ export interface HubSnapshot {
   meals: MealLog[];
   supplements: Supplement[];
   supplementLogs: SupplementLog[];
+  todos: Todo[];
 }

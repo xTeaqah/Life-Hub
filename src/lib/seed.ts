@@ -28,6 +28,7 @@ export async function ensureUserInitialized(
 }
 
 export async function clearSampleDataForUser(ownerSub: string): Promise<void> {
+  await sql("delete from todos where owner_sub = $1 and is_sample = true", [ownerSub]);
   await sql("delete from supplement_logs where owner_sub = $1 and is_sample = true", [ownerSub]);
   await sql("delete from supplements where owner_sub = $1 and is_sample = true", [ownerSub]);
   await sql("delete from meal_logs where owner_sub = $1 and is_sample = true", [ownerSub]);
@@ -419,6 +420,29 @@ export async function seedSampleDataForUser(ownerSub: string): Promise<void> {
         [crypto.randomUUID(), ownerSub, sup.id, daysAgoISO(d, now)],
       );
     }
+  }
+
+  const todos = [
+    { title: "Send invoice to Harbour Health", area: "Work", priority: "high", dueOffset: 0 },
+    { title: "Book dentist appointment", area: "Life", priority: "normal", dueOffset: 0 },
+    { title: "Top up the emergency fund pot", area: "Finances", priority: "normal", dueOffset: 2 },
+    { title: "Plan next week's meal prep", area: "Health", priority: "low", dueOffset: 3 },
+    { title: "Deload week programme", area: "Gym", priority: "normal", dueOffset: null },
+  ] as const;
+
+  for (const todo of todos) {
+    await sql(
+      `insert into todos (id, owner_sub, title, due_date, priority, area, is_sample)
+       values ($1, $2, $3, $4, $5, $6, true)`,
+      [
+        crypto.randomUUID(),
+        ownerSub,
+        todo.title,
+        todo.dueOffset === null ? null : daysAgoISO(-todo.dueOffset, now),
+        todo.priority,
+        todo.area,
+      ],
+    );
   }
 
   await sql(
