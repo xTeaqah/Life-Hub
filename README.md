@@ -58,7 +58,9 @@ The bell icon opens **Notifications**, where each device can turn push on, send 
 
 Push keys (VAPID) are generated on first use and stored in the database, so they survive redeploys. A device registers itself through `/api/notifications/subscribe`.
 
-Scheduled reminders are sent by calling `POST /api/notifications/run?kind=tasks|tablets|shift` with `Authorization: Bearer $CRON_SECRET`. Nothing calls this on its own: you need a scheduler that can reach the app (a cron job, a GitHub Action, etc.). Without `CRON_SECRET` set, the endpoint is disabled.
+Reminders run on their own when the app is running as a long-lived server with `DATABASE_URL` set (for example on Railway): tasks at 08:00, tablets at 09:00 and 20:00, and a long-shift check every hour at :30, in `REMINDER_TIMEZONE` (default `Europe/London`). Set `REMINDERS_DISABLED=true` to turn that off. No extra cron service is needed.
+
+You can also trigger a reminder yourself by calling `POST /api/notifications/run?kind=tasks|tablets|shift` with `Authorization: Bearer $CRON_SECRET`. Without `CRON_SECRET` set, the endpoint is disabled.
 
 - `tasks`: open tasks due today or overdue.
 - `tablets`: active supplements not yet ticked off today.

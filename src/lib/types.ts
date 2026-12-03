@@ -50,6 +50,7 @@ export interface FinanceTransaction {
   amount: number;
   txDate: string;
   taxDeductible: boolean;
+  reimbursedAt: string | null;
   isSample: boolean;
 }
 

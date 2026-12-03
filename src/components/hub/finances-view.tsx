@@ -598,7 +598,12 @@ export function FinancesView({
                             From Work
                           </Badge>
                         )}
-                        {tx.taxDeductible && (
+                        {tx.reimbursedAt && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Reimbursed
+                          </Badge>
+                        )}
+                        {tx.taxDeductible && !tx.reimbursedAt && (
                           <Badge variant="secondary" className="text-[10px]">
                             Tax Deductible
                           </Badge>

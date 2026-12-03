@@ -64,11 +64,12 @@ async function buildReminder(
 
 export async function runReminders(
   kind: ReminderKind,
+  localDate?: string,
 ): Promise<{ owners: number; notified: number; sent: number }> {
   const owners = await sql<{ owner_sub: string }>(
     "select distinct owner_sub from push_subscriptions",
   );
-  const today = toISODate(new Date());
+  const today = localDate ?? toISODate(new Date());
 
   let notified = 0;
   let sent = 0;

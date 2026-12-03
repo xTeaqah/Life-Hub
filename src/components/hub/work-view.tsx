@@ -60,7 +60,7 @@ interface WorkViewProps {
     notes: string;
   }) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
-  onMarkPaid: (sessionIds: string[]) => Promise<void>;
+  onMarkPaid: (payment: { sessionIds: string[]; expenseIds: string[] }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
   onLogWorkExpense: (payload: {
     category: string;
@@ -208,6 +208,7 @@ export function WorkView({
 
       <OwedCard
         sessions={snapshot.workSessions}
+        transactions={snapshot.transactions}
         currency={currency}
         today={today}
         hasActiveShift={active !== null}
@@ -481,6 +482,7 @@ export function WorkView({
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         {e.category} • {formatShortDate(e.txDate)}
+                        {e.reimbursedAt ? " • Reimbursed" : " • Owed back to you"}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">

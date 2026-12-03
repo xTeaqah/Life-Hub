@@ -14,22 +14,24 @@ import {
 } from "@/components/ui/dialog";
 import { formatCurrencyExact, formatDuration, formatShortDate } from "@/lib/format";
 import { computeOwed, findLastPayment } from "@/lib/payments";
-import type { CurrencyCode, WorkSession } from "@/lib/types";
+import type { CurrencyCode, FinanceTransaction, WorkSession } from "@/lib/types";
 
 const VISIBLE_DAYS = 7;
 
 interface OwedCardProps {
   sessions: WorkSession[];
+  transactions: FinanceTransaction[];
   currency: CurrencyCode;
   today: string;
   hasActiveShift: boolean;
   busy: boolean;
-  onMarkPaid: (sessionIds: string[]) => Promise<void>;
+  onMarkPaid: (payment: { sessionIds: string[]; expenseIds: string[] }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
 }
 
 export function OwedCard({
   sessions,
+  transactions,
   currency,
   today,
   hasActiveShift,
@@ -40,12 +42,12 @@ export function OwedCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
-  const owed = useMemo(() => computeOwed(sessions), [sessions]);
-  const lastPayment = useMemo(() => findLastPayment(sessions), [sessions]);
+  const owed = useMemo(() => computeOwed(sessions, transactions), [sessions, transactions]);
+  const lastPayment = useMemo(() => findLastPayment(sessions, transactions), [sessions, transactions]);
   const visibleDays = showAll ? owed.days : owed.days.slice(0, VISIBLE_DAYS);
 
   async function handleConfirm() {
-    await onMarkPaid(owed.sessionIds);
+    await onMarkPaid({ sessionIds: owed.sessionIds, expenseIds: owed.expenseIds });
     setConfirmOpen(false);
   }
 
@@ -69,15 +71,24 @@ export function OwedCard({
               {formatCurrencyExact(owed.total, currency)}
             </p>
             <p className="text-xs text-muted-foreground">
-              {owed.shifts === 0
+              {owed.total <= 0
                 ? "You're all paid up"
-                : `${owed.shifts} unpaid shift${owed.shifts === 1 ? "" : "s"} • ${formatDuration(owed.minutes)}`}
+                : [
+                    owed.shifts > 0
+                      ? `${formatCurrencyExact(owed.earnings, currency)} earnings (${owed.shifts} shift${owed.shifts === 1 ? "" : "s"}, ${formatDuration(owed.minutes)})`
+                      : null,
+                    owed.expenseCount > 0
+                      ? `${formatCurrencyExact(owed.expenses, currency)} expenses to claim back (${owed.expenseCount})`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" + ")}
             </p>
           </div>
           <Button
             type="button"
             size="lg"
-            disabled={busy || owed.shifts === 0}
+            disabled={busy || owed.total <= 0}
             onClick={() => setConfirmOpen(true)}
             className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
           >
@@ -95,8 +106,15 @@ export function OwedCard({
                     {day.date === today ? "Today" : formatShortDate(day.date)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatDuration(day.minutes)}
-                    {day.shifts > 1 ? ` • ${day.shifts} shifts` : ""}
+                    {[
+                      day.shifts > 0 ? formatDuration(day.minutes) : null,
+                      day.shifts > 1 ? `${day.shifts} shifts` : null,
+                      day.expenses > 0
+                        ? `${formatCurrencyExact(day.expenses, currency)} expenses`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" • ")}
                   </p>
                 </div>
                 <p className="text-sm font-semibold tabular-nums">
@@ -148,8 +166,9 @@ export function OwedCard({
           <DialogHeader>
             <DialogTitle>Mark as paid?</DialogTitle>
             <DialogDescription>
-              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed. It
-              only changes this balance. Nothing is added to Finances.
+              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed. Any
+              work expenses in it ({formatCurrencyExact(owed.expenses, currency)}) count as paid
+              back, so they come off your spending in Finances. Nothing is added as income.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -333,13 +333,13 @@ export function LifeHubApp() {
     );
   }
 
-  async function handleMarkPaid(sessionIds: string[]) {
+  async function handleMarkPaid(payment: { sessionIds: string[]; expenseIds: string[] }) {
     await mutate(
       "/api/work/payments",
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "mark_paid", sessionIds }),
+        body: JSON.stringify({ action: "mark_paid", ...payment }),
       },
       "Marked as paid",
     );

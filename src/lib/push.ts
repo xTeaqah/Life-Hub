@@ -92,7 +92,7 @@ export async function removeSubscription(ownerSub: string, endpoint: string): Pr
 export async function sendPushToOwner(
   ownerSub: string,
   payload: PushPayload,
-): Promise<{ sent: number; removed: number; failed: number }> {
+): Promise<{ sent: number; removed: number; failed: number; lastError?: string }> {
   await ensureVapid();
   const subs = await sql<{ id: string; endpoint: string; p256dh: string; auth: string }>(
     "select id, endpoint, p256dh, auth from push_subscriptions where owner_sub = $1",
@@ -102,6 +102,7 @@ export async function sendPushToOwner(
   let sent = 0;
   let removed = 0;
   let failed = 0;
+  let lastError: string | undefined;
   for (const sub of subs) {
     try {
       await sendNotification(
@@ -117,8 +118,12 @@ export async function sendPushToOwner(
         removed += 1;
       } else {
         failed += 1;
+        const host = new URL(sub.endpoint).hostname;
+        const body = (error as { body?: string }).body ?? (error as Error).message;
+        lastError = `${host} responded ${status ?? "with an error"}: ${String(body).slice(0, 160)}`;
+        console.error("[push] delivery failed", lastError);
       }
     }
   }
-  return { sent, removed, failed };
+  return { sent, removed, failed, lastError };
 }

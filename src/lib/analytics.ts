@@ -195,6 +195,7 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
   const cashflowByDate = new Map<string, { income: number; expense: number }>();
 
   for (const tx of snapshot.transactions) {
+    if (tx.type === "expense" && tx.reimbursedAt) continue;
     const entry = cashflowByDate.get(tx.txDate) ?? { income: 0, expense: 0 };
     if (tx.type === "income") entry.income += tx.amount;
     else entry.expense += tx.amount;

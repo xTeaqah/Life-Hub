@@ -16,7 +16,11 @@ export async function POST(request: Request) {
 
   if (result.sent === 0) {
     return jsonPrivate(
-      { error: "Could not reach any registered device. Turn notifications off and on again." },
+      {
+        error: result.lastError
+          ? `The push service rejected the message (${result.lastError}).`
+          : "No registered device found. Turn notifications off and on again on this phone.",
+      },
       502,
     );
   }

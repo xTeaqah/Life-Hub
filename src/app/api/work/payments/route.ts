@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("mark_paid"),
-    sessionIds: z.array(z.string().uuid()).min(1).max(500),
+    sessionIds: z.array(z.string().uuid()).max(500).default([]),
+    expenseIds: z.array(z.string().uuid()).max(500).default([]),
   }),
   z.object({ action: z.literal("undo_last") }),
 ]);
@@ -25,21 +26,47 @@ export async function POST(request: Request) {
   const data = parsed.data;
 
   if (data.action === "mark_paid") {
+    if (data.sessionIds.length === 0 && data.expenseIds.length === 0) {
+      return jsonPrivate({ error: "Nothing to mark as paid" }, 400);
+    }
+    const paidAt = new Date().toISOString();
     await sql(
       `update work_sessions set paid_at = $3::timestamptz
        where owner_sub = $1
          and id = any($2::uuid[])
          and clock_out is not null
          and paid_at is null`,
-      [viewer.ownerSub, data.sessionIds, new Date().toISOString()],
+      [viewer.ownerSub, data.sessionIds, paidAt],
+    );
+    await sql(
+      `update finance_transactions set reimbursed_at = $3::timestamptz
+       where owner_sub = $1
+         and id = any($2::uuid[])
+         and source = 'work_expense'
+         and type = 'expense'
+         and reimbursed_at is null`,
+      [viewer.ownerSub, data.expenseIds, paidAt],
     );
   } else {
-    await sql(
-      `update work_sessions set paid_at = null
-       where owner_sub = $1
-         and paid_at = (select max(paid_at) from work_sessions where owner_sub = $1)`,
+    const latest = await sql<{ latest: unknown }>(
+      `select greatest(
+         (select max(paid_at) from work_sessions where owner_sub = $1),
+         (select max(reimbursed_at) from finance_transactions where owner_sub = $1)
+       )::text as latest`,
       [viewer.ownerSub],
     );
+    const at = latest[0]?.latest;
+    if (at) {
+      const iso = String(at);
+      await sql(
+        `update work_sessions set paid_at = null where owner_sub = $1 and paid_at = $2::timestamptz`,
+        [viewer.ownerSub, iso],
+      );
+      await sql(
+        `update finance_transactions set reimbursed_at = null where owner_sub = $1 and reimbursed_at = $2::timestamptz`,
+        [viewer.ownerSub, iso],
+      );
+    }
   }
 
   return jsonPrivate(await loadHubSnapshot(viewer));

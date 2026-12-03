@@ -113,9 +113,17 @@ export async function seedSampleDataForUser(ownerSub: string): Promise<void> {
   for (const e of workExpenses) {
     await sql(
       `insert into finance_transactions (
-        id, owner_sub, type, source, category, description, amount, tx_date, tax_deductible, is_sample
-      ) values ($1, $2, 'expense', 'work_expense', $3, $4, $5, $6, true, true)`,
-      [crypto.randomUUID(), ownerSub, e.category, e.description, e.amount, daysAgoISO(e.daysAgo, now)],
+        id, owner_sub, type, source, category, description, amount, tx_date, tax_deductible, reimbursed_at, is_sample
+      ) values ($1, $2, 'expense', 'work_expense', $3, $4, $5, $6, true, $7, true)`,
+      [
+        crypto.randomUUID(),
+        ownerSub,
+        e.category,
+        e.description,
+        e.amount,
+        daysAgoISO(e.daysAgo, now),
+        e.daysAgo > 7 ? new Date(now.getTime() - (e.daysAgo - 7) * 86_400_000).toISOString() : null,
+      ],
     );
   }
 
