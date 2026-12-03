@@ -1,0 +1,891 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Briefcase,
+  PiggyBank,
+  Plus,
+  Target,
+  Trash2,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { HubAnalytics } from "@/lib/analytics";
+import {
+  formatCurrency,
+  formatCurrencyExact,
+  formatShortDate,
+} from "@/lib/format";
+import type { HubSnapshot } from "@/lib/types";
+
+interface FinancesViewProps {
+  snapshot: HubSnapshot;
+  analytics: HubAnalytics;
+  busy: boolean;
+  onAddTransaction: (payload: {
+    type: "income" | "expense";
+    source: "personal" | "work_expense";
+    category: string;
+    description: string;
+    amount: number;
+    txDate: string;
+    taxDeductible: boolean;
+  }) => Promise<void>;
+  onDeleteTransaction: (id: string) => Promise<void>;
+  onSaveBudget: (payload: { category: string; monthlyLimit: number }) => Promise<void>;
+  onDeleteBudget: (id: string) => Promise<void>;
+  onAddGoal: (payload: {
+    name: string;
+    category: string;
+    currentAmount: number;
+    targetAmount: number;
+    monthlyContribution: number;
+  }) => Promise<void>;
+  onContributeGoal: (id: string, addAmount: number) => Promise<void>;
+  onDeleteGoal: (id: string) => Promise<void>;
+}
+
+const EXPENSE_CATEGORIES = [
+  "Groceries",
+  "Housing",
+  "Dining Out",
+  "Gym & Health",
+  "Transport",
+  "Utilities & Bills",
+  "Lifestyle",
+  "Software & Tools",
+  "Investments",
+  "Other",
+];
+
+const INCOME_CATEGORIES = [
+  "Side Income",
+  "Dividends & Interest",
+  "Bonus / Retainer",
+  "Refund",
+  "Other Income",
+];
+
+export function FinancesView({
+  snapshot,
+  analytics,
+  busy,
+  onAddTransaction,
+  onDeleteTransaction,
+  onSaveBudget,
+  onDeleteBudget,
+  onAddGoal,
+  onContributeGoal,
+  onDeleteGoal,
+}: FinancesViewProps) {
+  const { settings, today } = snapshot;
+  const currency = settings.currency;
+
+  const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
+  const [txOpen, setTxOpen] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+
+  const [txForm, setTxForm] = useState({
+    type: "expense" as "income" | "expense",
+    category: "Groceries",
+    description: "",
+    amount: "",
+    txDate: today,
+  });
+
+  const [budgetForm, setBudgetForm] = useState({
+    category: "Groceries",
+    monthlyLimit: "400",
+  });
+
+  const [goalForm, setGoalForm] = useState({
+    name: "",
+    category: "Investments",
+    currentAmount: "0",
+    targetAmount: "10000",
+    monthlyContribution: "500",
+  });
+
+  const filteredTxs = snapshot.transactions.filter((tx) => {
+    if (txFilter === "income") return tx.type === "income";
+    if (txFilter === "expense") return tx.type === "expense";
+    if (txFilter === "work") return tx.source === "work_session" || tx.source === "work_expense";
+    return true;
+  });
+
+  async function handleTxSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(txForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    await onAddTransaction({
+      type: txForm.type,
+      source: "personal",
+      category: txForm.category,
+      description: txForm.description.trim(),
+      amount,
+      txDate: txForm.txDate,
+      taxDeductible: false,
+    });
+    setTxForm({ ...txForm, description: "", amount: "" });
+    setTxOpen(false);
+  }
+
+  async function handleBudgetSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const limit = Number(budgetForm.monthlyLimit);
+    if (!Number.isFinite(limit) || limit <= 0) return;
+    await onSaveBudget({ category: budgetForm.category.trim(), monthlyLimit: limit });
+    setBudgetOpen(false);
+  }
+
+  async function handleGoalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await onAddGoal({
+      name: goalForm.name.trim(),
+      category: goalForm.category,
+      currentAmount: Number(goalForm.currentAmount) || 0,
+      targetAmount: Math.max(1, Number(goalForm.targetAmount) || 1000),
+      monthlyContribution: Number(goalForm.monthlyContribution) || 0,
+    });
+    setGoalForm({
+      name: "",
+      category: "Investments",
+      currentAmount: "0",
+      targetAmount: "10000",
+      monthlyContribution: "500",
+    });
+    setGoalOpen(false);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Finances &amp; Wealth</h1>
+          <p className="text-sm text-muted-foreground">
+            Auto-fed from My Work. Control spending, hit budgets, and grow your net worth.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => setTxOpen(true)}
+            className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            <Plus className="size-4" />
+            Add Transaction
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setBudgetOpen(true)}
+            className="gap-1.5"
+          >
+            <Target className="size-4" />
+            Set Budget
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setGoalOpen(true)}
+            className="gap-1.5"
+          >
+            <PiggyBank className="size-4" />
+            Add Wealth Goal
+          </Button>
+        </div>
+      </div>
+
+      {/* Wealth KPI Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Total Wealth Tracked
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <p className="text-2xl font-bold tabular-nums">
+              {formatCurrency(analytics.finances.totalWealth, currency)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Target: {formatCurrency(analytics.finances.totalWealthTarget, currency)} across{" "}
+              {snapshot.wealthGoals.length} pots
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Monthly Income
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <p className="text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+              {formatCurrency(analytics.finances.monthIncome, currency)}
+            </p>
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Briefcase className="size-3 text-indigo-500" />
+              {formatCurrency(analytics.finances.monthWorkIncome, currency)} directly from Work
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Monthly Spending
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <p className="text-2xl font-bold tabular-nums">
+              {formatCurrency(analytics.finances.monthExpenses, currency)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Personal {formatCurrency(analytics.finances.monthPersonalExpenses, currency)} • Work{" "}
+              {formatCurrency(analytics.finances.monthWorkExpenses, currency)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Net Cash Flow &amp; Savings Rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <div className="flex items-baseline gap-2">
+              <p
+                className={`text-2xl font-bold tabular-nums ${
+                  analytics.finances.monthNetCashFlow >= 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {analytics.finances.monthNetCashFlow >= 0 ? "+" : ""}
+                {formatCurrency(analytics.finances.monthNetCashFlow, currency)}
+              </p>
+              <Badge variant="secondary" className="tabular-nums">
+                {analytics.finances.savingsRatePercent}% saved
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tax set-aside suggested:{" "}
+              <span className="font-medium text-foreground tabular-nums">
+                {formatCurrency(analytics.work.estimatedTaxReserve, currency)}
+              </span>
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Wealth Goals ("Become Richer") */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <TrendingUp className="size-4 text-emerald-600 dark:text-emerald-400" />
+              Wealth Goals &amp; Compounding Pots
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Track your emergency runway, investments, tax reserve, and major milestones.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setGoalOpen(true)}>
+            + New Goal
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {snapshot.wealthGoals.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No wealth goals yet. Add an emergency fund, index fund, or savings target.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {snapshot.wealthGoals.map((goal) => {
+                const pct = Math.min(
+                  100,
+                  Math.round((goal.currentAmount / Math.max(1, goal.targetAmount)) * 100),
+                );
+                const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
+                const monthsToGo =
+                  goal.monthlyContribution > 0 && remaining > 0
+                    ? Math.ceil(remaining / goal.monthlyContribution)
+                    : null;
+
+                return (
+                  <div
+                    key={goal.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold">{goal.name}</h3>
+                          <Badge variant="secondary" className="text-[11px]">
+                            {goal.category}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-lg font-bold tabular-nums">
+                          {formatCurrency(goal.currentAmount, currency)}{" "}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            / {formatCurrency(goal.targetAmount, currency)} ({pct}%)
+                          </span>
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-muted-foreground hover:text-destructive"
+                        onClick={() => onDeleteGoal(goal.id)}
+                        aria-label="Delete wealth goal"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                    <Progress value={pct} className="h-2" />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {remaining === 0
+                          ? "Goal reached!"
+                          : monthsToGo
+                            ? `~${monthsToGo} mo at ${formatCurrency(goal.monthlyContribution, currency)}/mo`
+                            : `${formatCurrency(remaining, currency)} left to target`}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          className="h-7 px-2 text-xs tabular-nums"
+                          onClick={() => onContributeGoal(goal.id, 100)}
+                        >
+                          +{formatCurrency(100, currency)}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          className="h-7 px-2 text-xs tabular-nums"
+                          onClick={() => onContributeGoal(goal.id, 500)}
+                        >
+                          +{formatCurrency(500, currency)}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Cashflow Chart + Monthly Budgets */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Income vs Spending (Last 14 Days)</CardTitle>
+          </CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={analytics.finances.dailyCashflowSeries}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={52}
+                  tickFormatter={(v) => formatCurrency(Number(v), currency)}
+                />
+                <Tooltip
+                  formatter={(value, name) => [
+                    formatCurrencyExact(Number(value), currency),
+                    name === "income" ? "Income" : "Spending",
+                  ]}
+                  contentStyle={{
+                    borderRadius: "0.75rem",
+                    border: "1px solid var(--border)",
+                    backgroundColor: "var(--card)",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expense" name="Spending" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-6">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle className="text-base">Monthly Budgets</CardTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setBudgetOpen(true)}
+            >
+              + Set Limit
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3 max-h-72 overflow-y-auto pr-1">
+            {analytics.finances.budgets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Set monthly limits for Groceries, Dining Out, or Lifestyle to stay on track.
+              </p>
+            ) : (
+              analytics.finances.budgets.map((b) => (
+                <div key={b.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{b.category}</span>
+                      {b.status === "over" && (
+                        <Badge variant="destructive" className="text-[10px]">
+                          Over
+                        </Badge>
+                      )}
+                      {b.status === "watch" && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/40 text-[10px] text-amber-600 dark:text-amber-400"
+                        >
+                          {b.percentUsed}%
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium tabular-nums">
+                        {formatCurrency(b.spent, currency)} /{" "}
+                        {formatCurrency(b.monthlyLimit, currency)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteBudget(b.id)}
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label={`Delete ${b.category} budget`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        b.status === "over"
+                          ? "bg-rose-500"
+                          : b.status === "watch"
+                            ? "bg-amber-500"
+                            : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${Math.min(100, b.percentUsed)}%` }}
+                    />
+                  </div>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Unified Ledger */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Wallet className="size-4 text-emerald-600 dark:text-emerald-400" />
+            Transactions Ledger
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["all", "All"],
+                ["income", "Income"],
+                ["expense", "Expenses"],
+                ["work", "From Work"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={txFilter === key ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTxFilter(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredTxs.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No transactions match this filter yet.
+            </div>
+          ) : (
+            <div className="divide-y">
+              {filteredTxs.slice(0, 25).map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                        tx.type === "income"
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {tx.type === "income" ? (
+                        <ArrowDownLeft className="size-4" />
+                      ) : (
+                        <ArrowUpRight className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-medium">
+                          {tx.description || tx.category}
+                        </p>
+                        {(tx.source === "work_session" ||
+                          tx.source === "work_expense") && (
+                          <Badge
+                            variant="outline"
+                            className="border-indigo-500/30 text-[10px] text-indigo-600 dark:text-indigo-400"
+                          >
+                            From Work
+                          </Badge>
+                        )}
+                        {tx.taxDeductible && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Tax Deductible
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {tx.category} • {formatShortDate(tx.txDate)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-sm font-semibold tabular-nums ${
+                        tx.type === "income"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : ""
+                      }`}
+                    >
+                      {tx.type === "income" ? "+" : "-"}
+                      {formatCurrencyExact(tx.amount, currency)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => onDeleteTransaction(tx.id)}
+                      aria-label="Delete transaction"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Add Transaction Dialog */}
+      <Dialog open={txOpen} onOpenChange={setTxOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Log Transaction</DialogTitle>
+            <DialogDescription>
+              Record a personal expense or non-shift income entry.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleTxSubmit} className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Type</Label>
+                <Select
+                  value={txForm.type}
+                  onValueChange={(v) => {
+                    if (v === "income" || v === "expense") {
+                      setTxForm({
+                        ...txForm,
+                        type: v,
+                        category:
+                          v === "income" ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0],
+                      });
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="expense">Expense</SelectItem>
+                    <SelectItem value="income">Income</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Category</Label>
+                <Select
+                  value={txForm.category}
+                  onValueChange={(v) => {
+                    if (v) setTxForm({ ...txForm, category: v });
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(txForm.type === "income"
+                      ? INCOME_CATEGORIES
+                      : EXPENSE_CATEGORIES
+                    ).map((cat) => (
+                      <SelectItem key={cat} value={cat}>
+                        {cat}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>Description</Label>
+              <Input
+                value={txForm.description}
+                onChange={(e) => setTxForm({ ...txForm, description: e.target.value })}
+                placeholder="e.g. Weekly groceries, ISA interest"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Amount</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={txForm.amount}
+                  onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Date</Label>
+                <Input
+                  type="date"
+                  value={txForm.txDate}
+                  onChange={(e) => setTxForm({ ...txForm, txDate: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setTxOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Set Budget Dialog */}
+      <Dialog open={budgetOpen} onOpenChange={setBudgetOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Set Monthly Budget</DialogTitle>
+            <DialogDescription>
+              Pick a spending category and monthly cap to watch your pace.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleBudgetSubmit} className="space-y-3 pt-1">
+            <div className="space-y-1">
+              <Label>Category</Label>
+              <Select
+                value={budgetForm.category}
+                onValueChange={(v) => {
+                  if (v) setBudgetForm({ ...budgetForm, category: v });
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Monthly Limit</Label>
+              <Input
+                type="number"
+                step="10"
+                min="1"
+                value={budgetForm.monthlyLimit}
+                onChange={(e) =>
+                  setBudgetForm({ ...budgetForm, monthlyLimit: e.target.value })
+                }
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBudgetOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Save Budget
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Wealth Goal Dialog */}
+      <Dialog open={goalOpen} onOpenChange={setGoalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Wealth Goal</DialogTitle>
+            <DialogDescription>
+              Create a savings, investment, or tax reserve target to grow net worth.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleGoalSubmit} className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Goal Name</Label>
+                <Input
+                  value={goalForm.name}
+                  onChange={(e) => setGoalForm({ ...goalForm, name: e.target.value })}
+                  placeholder="e.g. Index Fund (ISA)"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Category</Label>
+                <Select
+                  value={goalForm.category}
+                  onValueChange={(v) => {
+                    if (v) setGoalForm({ ...goalForm, category: v });
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Investments">Investments</SelectItem>
+                    <SelectItem value="Emergency Fund">Emergency Fund</SelectItem>
+                    <SelectItem value="Tax Reserve">Tax Reserve</SelectItem>
+                    <SelectItem value="Property">Property</SelectItem>
+                    <SelectItem value="Savings">Savings</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label>Current</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={goalForm.currentAmount}
+                  onChange={(e) =>
+                    setGoalForm({ ...goalForm, currentAmount: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Target</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={goalForm.targetAmount}
+                  onChange={(e) =>
+                    setGoalForm({ ...goalForm, targetAmount: e.target.value })
+                  }
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Monthly Plan</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={goalForm.monthlyContribution}
+                  onChange={(e) =>
+                    setGoalForm({ ...goalForm, monthlyContribution: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setGoalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Create Goal
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

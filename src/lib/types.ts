@@ -1,0 +1,169 @@
+export type CurrencyCode = "GBP" | "USD" | "EUR";
+export type WeightUnit = "kg" | "lbs";
+
+export interface UserSettings {
+  displayName: string;
+  currency: CurrencyCode;
+  weightUnit: WeightUnit;
+  defaultHourlyRate: number;
+  taxRatePercent: number;
+  weeklyWorkHoursGoal: number;
+  monthlyIncomeGoal: number;
+  calorieGoal: number;
+  proteinGoal: number;
+  carbsGoal: number;
+  fatGoal: number;
+  targetWeight: number;
+  weeklyGymGoal: number;
+  seededSample: boolean;
+}
+
+export interface ViewerInfo {
+  name: string;
+  email: string;
+  simulated: boolean;
+  stage: "production" | "preview";
+}
+
+export interface WorkSession {
+  id: string;
+  client: string;
+  project: string;
+  notes: string;
+  hourlyRate: number;
+  clockIn: string;
+  clockOut: string | null;
+  durationMinutes: number;
+  earnings: number;
+  isSample: boolean;
+}
+
+export interface FinanceTransaction {
+  id: string;
+  type: "income" | "expense";
+  source: "work_session" | "work_expense" | "personal";
+  workSessionId: string | null;
+  category: string;
+  description: string;
+  amount: number;
+  txDate: string;
+  taxDeductible: boolean;
+  isSample: boolean;
+}
+
+export interface FinanceBudget {
+  id: string;
+  category: string;
+  monthlyLimit: number;
+  isSample: boolean;
+}
+
+export interface WealthGoal {
+  id: string;
+  name: string;
+  category: string;
+  currentAmount: number;
+  targetAmount: number;
+  monthlyContribution: number;
+  isSample: boolean;
+}
+
+export interface RoutineExercise {
+  name: string;
+  muscleGroup: string;
+  targetSets: number;
+  targetReps: string;
+  targetWeight: number;
+  restSeconds: number;
+}
+
+export interface WorkoutRoutine {
+  id: string;
+  name: string;
+  focus: string;
+  exercises: RoutineExercise[];
+  isSample: boolean;
+}
+
+export interface WorkoutSet {
+  id: string;
+  workoutLogId: string;
+  exerciseName: string;
+  setNumber: number;
+  weight: number;
+  reps: number;
+  rpe: number | null;
+  estimated1rm: number;
+  isPr: boolean;
+  isSample: boolean;
+}
+
+export interface WorkoutLog {
+  id: string;
+  routineId: string | null;
+  routineName: string;
+  workoutDate: string;
+  durationMinutes: number;
+  totalVolume: number;
+  notes: string;
+  sets: WorkoutSet[];
+  isSample: boolean;
+}
+
+export interface BodyMetric {
+  id: string;
+  logDate: string;
+  weight: number;
+  bodyFatPercent: number | null;
+  sleepHours: number | null;
+  waterLiters: number | null;
+  energyLevel: number | null;
+  notes: string;
+  isSample: boolean;
+}
+
+export interface MealLog {
+  id: string;
+  logDate: string;
+  mealType: string;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  isSample: boolean;
+}
+
+export interface Supplement {
+  id: string;
+  name: string;
+  dosage: string;
+  timing: string;
+  active: boolean;
+  isSample: boolean;
+}
+
+export interface SupplementLog {
+  id: string;
+  supplementId: string;
+  logDate: string;
+  taken: boolean;
+  isSample: boolean;
+}
+
+export interface HubSnapshot {
+  viewer: ViewerInfo;
+  today: string;
+  settings: UserSettings;
+  hasSampleData: boolean;
+  workSessions: WorkSession[];
+  transactions: FinanceTransaction[];
+  budgets: FinanceBudget[];
+  wealthGoals: WealthGoal[];
+  routines: WorkoutRoutine[];
+  workouts: WorkoutLog[];
+  bodyMetrics: BodyMetric[];
+  meals: MealLog[];
+  supplements: Supplement[];
+  supplementLogs: SupplementLog[];
+}
