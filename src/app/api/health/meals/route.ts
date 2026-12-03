@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { jsonPrivate, requireViewer } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { barcodeSchema } from "@/lib/food";
 import { loadHubSnapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ const mealSchema = z.object({
   protein: z.number().int().min(0).max(500),
   carbs: z.number().int().min(0).max(1000),
   fat: z.number().int().min(0).max(400),
+  barcode: barcodeSchema.nullish(),
+  grams: z.number().positive().max(5000).nullish(),
 });
 
 export async function POST(request: Request) {
@@ -29,8 +32,8 @@ export async function POST(request: Request) {
   const d = parsed.data;
   await sql(
     `insert into meal_logs (
-      id, owner_sub, log_date, meal_type, name, calories, protein, carbs, fat, is_sample
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)`,
+      id, owner_sub, log_date, meal_type, name, calories, protein, carbs, fat, barcode, grams, is_sample
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false)`,
     [
       crypto.randomUUID(),
       viewer.ownerSub,
@@ -41,6 +44,8 @@ export async function POST(request: Request) {
       d.protein,
       d.carbs,
       d.fat,
+      d.barcode ?? null,
+      d.grams ?? null,
     ],
   );
 

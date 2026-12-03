@@ -131,6 +131,8 @@ export interface MealLog {
   protein: number;
   carbs: number;
   fat: number;
+  barcode: string | null;
+  grams: number | null;
   isSample: boolean;
 }
 

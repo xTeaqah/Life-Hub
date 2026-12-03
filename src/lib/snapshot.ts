@@ -112,7 +112,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     ),
     sql<Record<string, unknown>>(
       `select id, to_char(log_date, 'YYYY-MM-DD') as log_date, meal_type, name,
-              calories, protein, carbs, fat, is_sample
+              calories, protein, carbs, fat, barcode, grams, is_sample
        from meal_logs
        where owner_sub = $1
        order by log_date desc, created_at desc
@@ -278,6 +278,8 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     protein: num(r.protein),
     carbs: num(r.carbs),
     fat: num(r.fat),
+    barcode: r.barcode ? String(r.barcode) : null,
+    grams: r.grams == null ? null : num(r.grams),
     isSample: Boolean(r.is_sample),
   }));
 
