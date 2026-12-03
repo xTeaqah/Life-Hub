@@ -39,6 +39,7 @@ import {
   formatDuration,
   formatShortDate,
 } from "@/lib/format";
+import { OwedCard } from "@/components/hub/owed-card";
 import { TimeClock } from "@/components/hub/time-clock";
 import type { HubSnapshot, UserSettings } from "@/lib/types";
 
@@ -59,6 +60,8 @@ interface WorkViewProps {
     notes: string;
   }) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
+  onMarkPaid: (sessionIds: string[]) => Promise<void>;
+  onUndoPayment: () => Promise<void>;
   onLogWorkExpense: (payload: {
     category: string;
     description: string;
@@ -79,6 +82,8 @@ export function WorkView({
   onSaveSettings,
   onLogManualShift,
   onDeleteSession,
+  onMarkPaid,
+  onUndoPayment,
   onLogWorkExpense,
   onDeleteTransaction,
   onGoToFinances,
@@ -199,6 +204,16 @@ export function WorkView({
         onClockIn={onClockIn}
         onClockOut={onClockOut}
         onSaveSettings={onSaveSettings}
+      />
+
+      <OwedCard
+        sessions={snapshot.workSessions}
+        currency={currency}
+        today={today}
+        hasActiveShift={active !== null}
+        busy={busy}
+        onMarkPaid={onMarkPaid}
+        onUndoPayment={onUndoPayment}
       />
 
       {/* KPI Cards */}

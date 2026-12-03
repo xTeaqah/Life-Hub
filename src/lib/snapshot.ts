@@ -50,7 +50,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     ),
     sql<Record<string, unknown>>(
       `select id, client, project, notes, hourly_rate, clock_in, clock_out,
-              duration_minutes, earnings, is_sample
+              duration_minutes, earnings, paid_at, is_sample
        from work_sessions
        where owner_sub = $1
        order by clock_in desc
@@ -176,6 +176,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     clockOut: r.clock_out ? new Date(String(r.clock_out)).toISOString() : null,
     durationMinutes: num(r.duration_minutes),
     earnings: num(r.earnings),
+    paidAt: r.paid_at ? new Date(String(r.paid_at)).toISOString() : null,
     isSample: Boolean(r.is_sample),
   }));
 

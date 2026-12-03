@@ -36,6 +36,7 @@ export interface WorkSession {
   clockOut: string | null;
   durationMinutes: number;
   earnings: number;
+  paidAt: string | null;
   isSample: boolean;
 }
 

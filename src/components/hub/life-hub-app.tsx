@@ -333,6 +333,30 @@ export function LifeHubApp() {
     );
   }
 
+  async function handleMarkPaid(sessionIds: string[]) {
+    await mutate(
+      "/api/work/payments",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "mark_paid", sessionIds }),
+      },
+      "Marked as paid",
+    );
+  }
+
+  async function handleUndoPayment() {
+    await mutate(
+      "/api/work/payments",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "undo_last" }),
+      },
+      "Last payment undone",
+    );
+  }
+
   async function handleAddTransaction(payload: {
     type: "income" | "expense";
     source: "personal" | "work_expense";
@@ -907,6 +931,8 @@ export function LifeHubApp() {
                 onSaveSettings={handleSaveSettings}
                 onLogManualShift={handleLogManualShift}
                 onDeleteSession={handleDeleteSession}
+                onMarkPaid={handleMarkPaid}
+                onUndoPayment={handleUndoPayment}
                 onLogWorkExpense={async (exp) =>
                   handleAddTransaction({
                     type: "expense",
