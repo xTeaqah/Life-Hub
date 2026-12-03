@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { computeHubAnalytics } from "@/lib/analytics";
 import { formatCurrencyExact, formatElapsedTimer } from "@/lib/format";
+import type { FoodProduct } from "@/lib/food";
 import type { HubSnapshot, RoutineExercise, UserSettings, WorkoutRoutine } from "@/lib/types";
 import { FinancesView } from "./finances-view";
 import { GymView } from "./gym-view";
@@ -421,6 +422,20 @@ export function LifeHubApp() {
     );
   }
 
+  async function handleLookupBarcode(barcode: string): Promise<FoodProduct | null> {
+    const res = await fetch(`/api/food/barcode/${encodeURIComponent(barcode)}`, {
+      cache: "no-store",
+    });
+    if (res.status === 404) return null;
+    const body = (await res.json().catch(() => null)) as
+      | { product?: FoodProduct; error?: string }
+      | null;
+    if (!res.ok || !body?.product) {
+      throw new Error(body?.error || `Barcode lookup failed (${res.status})`);
+    }
+    return body.product;
+  }
+
   async function handleAddMeal(payload: {
     logDate: string;
     mealType: string;
@@ -429,6 +444,8 @@ export function LifeHubApp() {
     protein: number;
     carbs: number;
     fat: number;
+    barcode?: string | null;
+    grams?: number | null;
   }) {
     await mutate(
       "/api/health/meals",
@@ -833,6 +850,7 @@ export function LifeHubApp() {
                 onLogMetric={handleLogMetric}
                 onAddMeal={handleAddMeal}
                 onDeleteMeal={handleDeleteMeal}
+                onLookupBarcode={handleLookupBarcode}
                 onAddSupplement={handleAddSupplement}
                 onToggleSupplement={handleToggleSupplement}
                 onDeleteSupplement={handleDeleteSupplement}

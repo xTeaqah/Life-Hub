@@ -10,6 +10,7 @@ import {
   Moon,
   Pill,
   Plus,
+  ScanBarcode,
   Scale,
   Trash2,
   Utensils,
@@ -44,8 +45,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BarcodeScannerDialog } from "@/components/hub/barcode-scanner-dialog";
 import type { HubAnalytics } from "@/lib/analytics";
 import { formatWeight } from "@/lib/format";
+import { type FoodProduct, macrosForGrams } from "@/lib/food";
 import type { HubSnapshot } from "@/lib/types";
 
 interface HealthViewProps {
@@ -69,8 +72,11 @@ interface HealthViewProps {
     protein: number;
     carbs: number;
     fat: number;
+    barcode?: string | null;
+    grams?: number | null;
   }) => Promise<void>;
   onDeleteMeal: (id: string) => Promise<void>;
+  onLookupBarcode: (barcode: string) => Promise<FoodProduct | null>;
   onAddSupplement: (payload: {
     name: string;
     dosage: string;
@@ -90,6 +96,16 @@ const QUICK_MEAL_PRESETS = [
 
 const SUPPLEMENT_TIMINGS = ["Morning", "Pre-Workout", "Post-Workout", "Evening"];
 
+const EMPTY_MEAL_FORM = {
+  mealType: "Lunch",
+  name: "",
+  calories: "",
+  protein: "",
+  carbs: "",
+  fat: "",
+  grams: "",
+};
+
 export function HealthView({
   snapshot,
   analytics,
@@ -97,6 +113,7 @@ export function HealthView({
   onLogMetric,
   onAddMeal,
   onDeleteMeal,
+  onLookupBarcode,
   onAddSupplement,
   onToggleSupplement,
   onDeleteSupplement,
@@ -123,14 +140,11 @@ export function HealthView({
   });
 
   const [mealOpen, setMealOpen] = useState(false);
-  const [mealForm, setMealForm] = useState({
-    mealType: "Lunch",
-    name: "",
-    calories: "",
-    protein: "",
-    carbs: "",
-    fat: "",
-  });
+  const [mealForm, setMealForm] = useState(EMPTY_MEAL_FORM);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanned, setScanned] = useState<FoodProduct | null>(null);
 
   const [suppOpen, setSuppOpen] = useState(false);
   const [suppForm, setSuppForm] = useState({
@@ -176,6 +190,7 @@ export function HealthView({
   async function handleMealSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!mealForm.name.trim()) return;
+    const grams = Number(mealForm.grams);
     await onAddMeal({
       logDate: today,
       mealType: mealForm.mealType,
@@ -184,16 +199,65 @@ export function HealthView({
       protein: Math.max(0, Math.round(Number(mealForm.protein) || 0)),
       carbs: Math.max(0, Math.round(Number(mealForm.carbs) || 0)),
       fat: Math.max(0, Math.round(Number(mealForm.fat) || 0)),
+      barcode: scanned?.barcode ?? null,
+      grams: scanned && grams > 0 ? grams : null,
     });
-    setMealForm({
-      mealType: "Lunch",
-      name: "",
-      calories: "",
-      protein: "",
-      carbs: "",
-      fat: "",
-    });
+    setMealForm(EMPTY_MEAL_FORM);
+    setScanned(null);
+    setScanError(null);
     setMealOpen(false);
+  }
+
+  function handleMealDialogChange(open: boolean) {
+    setMealOpen(open);
+    if (!open) {
+      setScanned(null);
+      setScanError(null);
+    }
+  }
+
+  function updateGrams(value: string) {
+    const next = { ...mealForm, grams: value };
+    const grams = Number(value);
+    if (scanned && Number.isFinite(grams) && grams > 0) {
+      const m = macrosForGrams(scanned.per100g, grams);
+      next.calories = String(m.calories);
+      next.protein = String(m.protein);
+      next.carbs = String(m.carbs);
+      next.fat = String(m.fat);
+    }
+    setMealForm(next);
+  }
+
+  async function handleBarcodeDetected(code: string) {
+    setScanOpen(false);
+    setMealOpen(true);
+    setScanBusy(true);
+    setScanError(null);
+    setScanned(null);
+    try {
+      const product = await onLookupBarcode(code);
+      if (!product) {
+        setScanError(`No nutrition data found for barcode ${code}. Enter the macros manually.`);
+        return;
+      }
+      const grams = product.servingGrams ?? 100;
+      const macros = macrosForGrams(product.per100g, grams);
+      setScanned(product);
+      setMealForm((f) => ({
+        ...f,
+        name: product.name.slice(0, 120),
+        grams: String(grams),
+        calories: String(macros.calories),
+        protein: String(macros.protein),
+        carbs: String(macros.carbs),
+        fat: String(macros.fat),
+      }));
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : "Barcode lookup failed.");
+    } finally {
+      setScanBusy(false);
+    }
   }
 
   async function handleSuppSubmit(e: React.FormEvent) {
@@ -586,10 +650,22 @@ export function HealthView({
               {Math.max(0, settings.calorieGoal - analytics.health.todayCalories)} kcal remaining
             </p>
           </div>
-          <Button size="sm" onClick={() => setMealOpen(true)} className="gap-1.5">
-            <Plus className="size-4" />
-            Custom Meal
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setScanOpen(true)}
+              disabled={scanBusy}
+              className="gap-1.5"
+            >
+              <ScanBarcode className="size-4" />
+              Scan
+            </Button>
+            <Button size="sm" onClick={() => setMealOpen(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              Custom Meal
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           {/* Macro Progress Bars */}
@@ -692,6 +768,7 @@ export function HealthView({
                       <p className="truncate text-sm font-medium">{m.name}</p>
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {m.grams != null && `${m.grams}g • `}
                       {m.calories} kcal • P {m.protein}g • C {m.carbs}g • F {m.fat}g
                     </p>
                   </div>
@@ -712,13 +789,47 @@ export function HealthView({
       </Card>
 
       {/* Log Custom Meal Dialog */}
-      <Dialog open={mealOpen} onOpenChange={setMealOpen}>
+      <Dialog open={mealOpen} onOpenChange={handleMealDialogChange}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Log Meal</DialogTitle>
-            <DialogDescription>Add what you ate today with macros.</DialogDescription>
+            <DialogDescription>
+              Add what you ate today with macros, or scan a barcode to fill them in.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleMealSubmit} className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                disabled={scanBusy}
+                onClick={() => setScanOpen(true)}
+              >
+                <ScanBarcode className="size-4" />
+                {scanned ? "Scan another" : "Scan barcode"}
+              </Button>
+              {scanBusy && <p className="text-xs text-muted-foreground">Looking up barcode…</p>}
+            </div>
+            {scanError && (
+              <p className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">{scanError}</p>
+            )}
+            {scanned && (
+              <div className="rounded-lg bg-muted/60 p-3 text-xs">
+                <p className="font-medium">
+                  {scanned.name}
+                  {scanned.brand && <span className="text-muted-foreground"> · {scanned.brand}</span>}
+                </p>
+                <p className="mt-0.5 text-muted-foreground tabular-nums">
+                  Per 100g: {scanned.per100g.calories} kcal • P {scanned.per100g.protein}g • C{" "}
+                  {scanned.per100g.carbs}g • F {scanned.per100g.fat}g
+                </p>
+                <p className="mt-0.5 text-muted-foreground">
+                  Barcode {scanned.barcode}. Macros update as you change the amount.
+                </p>
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label>Meal</Label>
@@ -750,6 +861,19 @@ export function HealthView({
                 />
               </div>
             </div>
+            {scanned && (
+              <div className="space-y-1">
+                <Label htmlFor="meal-grams">Amount eaten (g)</Label>
+                <Input
+                  id="meal-grams"
+                  type="number"
+                  inputMode="decimal"
+                  value={mealForm.grams}
+                  onChange={(e) => updateGrams(e.target.value)}
+                  required
+                />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="space-y-1">
                 <Label>Calories</Label>
@@ -801,6 +925,12 @@ export function HealthView({
           </form>
         </DialogContent>
       </Dialog>
+
+      <BarcodeScannerDialog
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        onDetected={handleBarcodeDetected}
+      />
 
       {/* Add Supplement Dialog */}
       <Dialog open={suppOpen} onOpenChange={setSuppOpen}>
