@@ -68,6 +68,17 @@ export interface FinanceBudget {
   isSample: boolean;
 }
 
+export interface RecurringBill {
+  id: string;
+  name: string;
+  category: string;
+  amount: number;
+  dayOfMonth: number;
+  paidFrom: "bank" | "cash";
+  enabled: boolean;
+  nextDate: string;
+}
+
 export interface WealthGoal {
   id: string;
   name: string;
@@ -195,6 +206,7 @@ export interface HubSnapshot {
   transactions: FinanceTransaction[];
   budgets: FinanceBudget[];
   wealthGoals: WealthGoal[];
+  bills: RecurringBill[];
   routines: WorkoutRoutine[];
   workouts: WorkoutLog[];
   bodyMetrics: BodyMetric[];

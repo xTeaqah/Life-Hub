@@ -454,6 +454,34 @@ export function LifeHubApp() {
     await mutate(`/api/finances/budgets/${id}`, { method: "DELETE" }, "Budget removed");
   }
 
+  async function handleSaveBill(payload: {
+    id?: string;
+    name: string;
+    category: string;
+    amount: number;
+    dayOfMonth: number;
+    paidFrom: "bank" | "cash";
+  }) {
+    const { id, ...body } = payload;
+    await mutate(
+      id ? `/api/finances/bills/${id}` : "/api/finances/bills",
+      { method: id ? "PATCH" : "POST", body: JSON.stringify(body) },
+      id ? "Bill updated" : "Bill added",
+    );
+  }
+
+  async function handleToggleBill(id: string, enabled: boolean) {
+    await mutate(
+      `/api/finances/bills/${id}`,
+      { method: "PATCH", body: JSON.stringify({ enabled }) },
+      enabled ? "Bill switched on" : "Bill paused",
+    );
+  }
+
+  async function handleDeleteBill(id: string) {
+    await mutate(`/api/finances/bills/${id}`, { method: "DELETE" }, "Bill removed");
+  }
+
   async function handleAddGoal(payload: {
     name: string;
     category: string;
@@ -1037,6 +1065,9 @@ export function LifeHubApp() {
                 onAddGoal={handleAddGoal}
                 onContributeGoal={handleContributeGoal}
                 onDeleteGoal={handleDeleteGoal}
+                onSaveBill={handleSaveBill}
+                onToggleBill={handleToggleBill}
+                onDeleteBill={handleDeleteBill}
               />
             )}
 

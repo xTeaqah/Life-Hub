@@ -57,6 +57,7 @@ import {
   groupByDate,
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
+import { BillsCard, type BillPayload } from "@/components/hub/bills-card";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 
 interface FinancesViewProps {
@@ -90,6 +91,9 @@ interface FinancesViewProps {
   }) => Promise<void>;
   onContributeGoal: (id: string, addAmount: number) => Promise<void>;
   onDeleteGoal: (id: string) => Promise<void>;
+  onSaveBill: (payload: BillPayload) => Promise<void>;
+  onToggleBill: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteBill: (id: string) => Promise<void>;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -129,6 +133,9 @@ export function FinancesView({
   onAddGoal,
   onContributeGoal,
   onDeleteGoal,
+  onSaveBill,
+  onToggleBill,
+  onDeleteBill,
 }: FinancesViewProps) {
   const { settings, today } = snapshot;
   const currency = settings.currency;
@@ -326,6 +333,18 @@ export function FinancesView({
           </p>
         </CardContent>
       </Card>
+
+      <BillsCard
+        bills={snapshot.bills}
+        currency={currency}
+        bank={settings.bankBalance}
+        cash={settings.cashBalance}
+        categories={EXPENSE_CATEGORIES}
+        busy={busy}
+        onSave={onSaveBill}
+        onToggle={onToggleBill}
+        onDelete={onDeleteBill}
+      />
 
       {/* Unified Ledger */}
       <Card>
