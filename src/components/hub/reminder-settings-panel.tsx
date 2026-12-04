@@ -22,6 +22,8 @@ const KIND_LABEL: Record<string, string> = {
   tablets: "Tablets",
   shift: "Clock out",
   owed: "Money owed",
+  insights: "Highlight",
+  streak: "Streak",
   custom: "Your reminder",
 };
 
@@ -239,6 +241,45 @@ export function ReminderSettingsPanel() {
           label="Money owed reminder time"
           value={settings.owedTime}
           onChange={(owedTime) => void save({ owedTime })}
+        />
+      </Row>
+
+      <Row
+        title="Weekly highlight"
+        hint="One good-news insight from your money, work, tasks or gym."
+        enabled={settings.insightsEnabled}
+        onToggle={(insightsEnabled) => void save({ insightsEnabled })}
+      >
+        <select
+          aria-label="Day for the weekly highlight"
+          value={settings.insightsWeekday}
+          onChange={(e) => void save({ insightsWeekday: Number(e.target.value) })}
+          className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30"
+        >
+          {WEEKDAYS.map((day, index) => (
+            <option key={day} value={index}>
+              {day}
+            </option>
+          ))}
+        </select>
+        <span className="text-muted-foreground">at</span>
+        <TimeField
+          label="Weekly highlight time"
+          value={settings.insightsTime}
+          onChange={(insightsTime) => void save({ insightsTime })}
+        />
+      </Row>
+
+      <Row
+        title="Streak nudge"
+        hint="Only when a streak of 2 days or more is about to end."
+        enabled={settings.streakEnabled}
+        onToggle={(streakEnabled) => void save({ streakEnabled })}
+      >
+        <TimeField
+          label="Streak nudge time"
+          value={settings.streakTime}
+          onChange={(streakTime) => void save({ streakTime })}
         />
       </Row>
 

@@ -40,6 +40,7 @@ import { sectionFromUrl } from "@/lib/deep-link";
 import { type HubSection, OverviewView } from "./overview-view";
 import { NotificationsDialog } from "./notifications-dialog";
 import { SettingsDialog } from "./settings-dialog";
+import { StreakBadge } from "./streak-badge";
 import { SignInScreen } from "./sign-in-screen";
 import { type NewTodoPayload, TodosView } from "./todos-view";
 import { WorkView } from "./work-view";
@@ -755,6 +756,9 @@ export function LifeHubApp() {
               <p className="text-sm font-semibold leading-none">Life Hub</p>
               <p className="mt-1 text-[11px] text-muted-foreground">Personal OS</p>
             </div>
+            <div className="ml-auto">
+              <StreakBadge streak={snapshot.streak} />
+            </div>
           </div>
 
           <nav className="flex-1 space-y-1 p-3">
@@ -878,6 +882,7 @@ export function LifeHubApp() {
             </div>
 
             <div className="flex items-center gap-1.5">
+              <StreakBadge streak={snapshot.streak} />
               {activeShift && (
                 <button
                   type="button"

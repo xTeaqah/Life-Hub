@@ -76,6 +76,21 @@ export function OverviewView({
   );
   const [savingWeight, setSavingWeight] = useState(false);
 
+  const insightItems = [
+    ...snapshot.highlights.map((item) => ({
+      id: item.id,
+      domain: item.tab,
+      title: item.title,
+      detail: item.detail,
+    })),
+    ...analytics.insights.map((item) => ({
+      id: item.id,
+      domain: item.domain as HubSection,
+      title: item.title,
+      detail: item.detail,
+    })),
+  ].slice(0, 7);
+
   const dueTodos = sortOpenTodos(
     snapshot.todos.filter((t) => !t.completedAt && t.dueDate !== null && t.dueDate <= today),
   );
@@ -544,12 +559,12 @@ export function OverviewView({
             </p>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {analytics.insights.length === 0 ? (
+            {insightItems.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Log a shift, workout, or meal to unlock cross-domain insights.
               </p>
             ) : (
-              analytics.insights.map((item) => (
+              insightItems.map((item) => (
                 <button
                   key={item.id}
                   type="button"
