@@ -6,12 +6,14 @@ import type { CurrencyCode } from "@/lib/types";
 export type PaidFrom = "bank" | "cash";
 
 export function PaidFromChoice({
+  label = "Paid from",
   value,
   onChange,
   bank,
   cash,
   currency,
 }: {
+  label?: string;
   value: PaidFrom;
   onChange: (value: PaidFrom) => void;
   bank: number;
@@ -25,8 +27,8 @@ export function PaidFromChoice({
 
   return (
     <div className="space-y-1">
-      <p className="text-sm font-medium">Paid from</p>
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Paid from">
+      <p className="text-sm font-medium">{label}</p>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label={label}>
         {options.map((option) => {
           const selected = value === option.id;
           return (

@@ -1,15 +1,21 @@
 import { z } from "zod";
 import { jsonPrivate, requireViewer } from "@/lib/auth";
-import { sql } from "@/lib/db";
+import {
+  deleteTransaction,
+  MoneyError,
+  moveTransactionAccount,
+  setIncomeOwed,
+} from "@/lib/money";
 import { loadHubSnapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
 
 const idSchema = z.string().uuid();
 
-const owedSchema = z.object({
-  countsTowardOwed: z.boolean(),
-});
+const patchSchema = z.union([
+  z.object({ countsTowardOwed: z.boolean() }),
+  z.object({ paidFrom: z.enum(["bank", "cash"]) }),
+]);
 
 export async function PATCH(
   request: Request,
@@ -23,24 +29,20 @@ export async function PATCH(
     return jsonPrivate({ error: "Invalid transaction id" }, 400);
   }
 
-  const parsed = owedSchema.safeParse(await request.json().catch(() => null));
+  const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return jsonPrivate({ error: "Invalid transaction update" }, 400);
   }
 
-  const updated = await sql(
-    `update finance_transactions
-     set counts_toward_owed = $3,
-         reimbursed_at = case when $3 then null else reimbursed_at end
-     where id = $1
-       and owner_sub = $2
-       and type = 'income'
-       and source = 'personal'
-     returning id`,
-    [id, viewer.ownerSub, parsed.data.countsTowardOwed],
-  );
-  if (updated.length === 0) {
-    return jsonPrivate({ error: "Income entry not found" }, 404);
+  try {
+    if ("paidFrom" in parsed.data) {
+      await moveTransactionAccount(viewer.ownerSub, id, parsed.data.paidFrom);
+    } else {
+      await setIncomeOwed(viewer.ownerSub, id, parsed.data.countsTowardOwed);
+    }
+  } catch (error) {
+    if (error instanceof MoneyError) return jsonPrivate({ error: error.message }, error.status);
+    throw error;
   }
 
   return jsonPrivate(await loadHubSnapshot(viewer));
@@ -58,23 +60,7 @@ export async function DELETE(
     return jsonPrivate({ error: "Invalid transaction id" }, 400);
   }
 
-  await sql(
-    `with removed as (
-      delete from finance_transactions
-      where id = $1 and owner_sub = $2
-      returning type, amount, paid_from
-    )
-    update user_settings as settings
-    set bank_balance = settings.bank_balance + case
-          when removed.type = 'expense' and removed.paid_from = 'bank' then removed.amount else 0 end,
-        cash_balance = settings.cash_balance + case
-          when removed.type = 'expense' and removed.paid_from = 'cash' then removed.amount else 0 end,
-        updated_at = now()
-    from removed
-    where settings.owner_sub = $2`,
-    [id, viewer.ownerSub],
-  );
+  await deleteTransaction(viewer.ownerSub, id);
 
-  const snapshot = await loadHubSnapshot(viewer);
-  return jsonPrivate(snapshot);
+  return jsonPrivate(await loadHubSnapshot(viewer));
 }

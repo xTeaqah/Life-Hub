@@ -65,6 +65,7 @@ interface WorkViewProps {
     sessionIds: string[];
     expenseIds: string[];
     incomeIds: string[];
+    account: PaidFrom;
   }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
   onLogWorkExpense: (payload: {
@@ -203,6 +204,8 @@ export function WorkView({
         today={today}
         hasActiveShift={active !== null}
         busy={busy}
+        bankBalance={settings.bankBalance}
+        cashBalance={settings.cashBalance}
         onMarkPaid={onMarkPaid}
         onUndoPayment={onUndoPayment}
       />

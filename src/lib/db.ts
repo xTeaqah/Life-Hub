@@ -31,6 +31,45 @@ export async function sql<T = Record<string, unknown>>(
   return (await db.query<T>(text, params)).rows;
 }
 
+export type Query = <T = Record<string, unknown>>(
+  text: string,
+  params?: unknown[],
+) => Promise<T[]>;
+
+/** Runs several statements as one unit: they all apply, or none do. */
+export async function sqlTransaction<R>(work: (query: Query) => Promise<R>): Promise<R> {
+  if (databaseUrl !== "") {
+    globalForDb.__lifeHubPool ??= new pg.Pool({
+      connectionString: databaseUrl,
+      max: 5,
+    });
+    const client = await globalForDb.__lifeHubPool.connect();
+    try {
+      await client.query("begin");
+      const result = await work(
+        async <T,>(text: string, params: unknown[] = []) =>
+          (await client.query(text, params)).rows as T[],
+      );
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  globalForDb.__lifeHubLocal ??= startLocal().catch((error: unknown) => {
+    globalForDb.__lifeHubLocal = undefined;
+    throw error;
+  });
+  const db = await globalForDb.__lifeHubLocal;
+  return db.transaction((tx) =>
+    work(async <T,>(text: string, params: unknown[] = []) => (await tx.query<T>(text, params)).rows),
+  );
+}
+
 async function startLocal(): Promise<PGlite> {
   const db = new PGlite();
   const migrationsDir = path.join(process.cwd(), "migrations");

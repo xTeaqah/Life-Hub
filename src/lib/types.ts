@@ -56,6 +56,7 @@ export interface FinanceTransaction {
   taxDeductible: boolean;
   reimbursedAt: string | null;
   countsTowardOwed: boolean;
+  /** The account this entry moved money through: spent from it, or received into it. */
   paidFrom: "bank" | "cash" | null;
   isSample: boolean;
 }
@@ -176,6 +177,15 @@ export interface Todo {
   isSample: boolean;
 }
 
+export interface BalanceHistoryItem {
+  id: string;
+  account: "bank" | "cash";
+  amount: number;
+  kind: string;
+  note: string;
+  createdAt: string;
+}
+
 export interface HubSnapshot {
   viewer: ViewerInfo;
   today: string;
@@ -192,4 +202,5 @@ export interface HubSnapshot {
   supplements: Supplement[];
   supplementLogs: SupplementLog[];
   todos: Todo[];
+  balanceHistory: BalanceHistoryItem[];
 }

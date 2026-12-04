@@ -3,6 +3,7 @@ import { toISODate } from "./format";
 import { ensureUserInitialized } from "./seed";
 import type { AuthenticatedViewer } from "./auth";
 import type {
+  BalanceHistoryItem,
   BodyMetric,
   CurrencyCode,
   FinanceBudget,
@@ -40,6 +41,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     suppRows,
     suppLogRows,
     todoRows,
+    balanceRows,
   ] = await Promise.all([
     sql<Record<string, unknown>>(
       `select display_name, currency, weight_unit, default_hourly_rate, tax_rate_percent,
@@ -146,6 +148,14 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
        where owner_sub = $1
        order by created_at desc
        limit 500`,
+      [viewer.ownerSub],
+    ),
+    sql<Record<string, unknown>>(
+      `select id, account, amount, kind, note, created_at
+       from balance_events
+       where owner_sub = $1
+       order by seq desc
+       limit 60`,
       [viewer.ownerSub],
     ),
   ]);
@@ -331,6 +341,15 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     isSample: Boolean(r.is_sample),
   }));
 
+  const balanceHistory: BalanceHistoryItem[] = balanceRows.map((r) => ({
+    id: String(r.id),
+    account: r.account === "cash" ? "cash" : "bank",
+    amount: num(r.amount),
+    kind: String(r.kind),
+    note: String(r.note ?? ""),
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+
   const hasSampleData =
     workSessions.some((x) => x.isSample) ||
     transactions.some((x) => x.isSample) ||
@@ -361,5 +380,6 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     supplements,
     supplementLogs,
     todos,
+    balanceHistory,
   };
 }

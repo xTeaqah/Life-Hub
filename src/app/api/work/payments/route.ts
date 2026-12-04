@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { jsonPrivate, requireViewer } from "@/lib/auth";
-import { sql } from "@/lib/db";
+import { markPaid, undoLastPayment } from "@/lib/money";
 import { loadHubSnapshot } from "@/lib/snapshot";
+import { ensureUserInitialized } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ const bodySchema = z.discriminatedUnion("action", [
     sessionIds: z.array(z.string().uuid()).max(500).default([]),
     expenseIds: z.array(z.string().uuid()).max(500).default([]),
     incomeIds: z.array(z.string().uuid()).max(500).default([]),
+    account: z.enum(["bank", "cash"]),
   }),
   z.object({ action: z.literal("undo_last") }),
 ]);
@@ -21,7 +23,7 @@ export async function POST(request: Request) {
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return jsonPrivate({ error: "Invalid payment request" }, 400);
+    return jsonPrivate({ error: "Choose bank or cash for this payment" }, 400);
   }
 
   const data = parsed.data;
@@ -34,54 +36,10 @@ export async function POST(request: Request) {
     ) {
       return jsonPrivate({ error: "Nothing to mark as paid" }, 400);
     }
-    const paidAt = new Date().toISOString();
-    await sql(
-      `update work_sessions set paid_at = $3::timestamptz
-       where owner_sub = $1
-         and id = any($2::uuid[])
-         and clock_out is not null
-         and paid_at is null`,
-      [viewer.ownerSub, data.sessionIds, paidAt],
-    );
-    await sql(
-      `update finance_transactions set reimbursed_at = $3::timestamptz
-       where owner_sub = $1
-         and id = any($2::uuid[])
-         and source = 'work_expense'
-         and type = 'expense'
-         and reimbursed_at is null`,
-      [viewer.ownerSub, data.expenseIds, paidAt],
-    );
-    await sql(
-      `update finance_transactions set reimbursed_at = $3::timestamptz
-       where owner_sub = $1
-         and id = any($2::uuid[])
-         and type = 'income'
-         and source <> 'work_session'
-         and counts_toward_owed = true
-         and reimbursed_at is null`,
-      [viewer.ownerSub, data.incomeIds, paidAt],
-    );
+    await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
+    await markPaid(viewer.ownerSub, data);
   } else {
-    const latest = await sql<{ latest: unknown }>(
-      `select greatest(
-         (select max(paid_at) from work_sessions where owner_sub = $1),
-         (select max(reimbursed_at) from finance_transactions where owner_sub = $1)
-       )::text as latest`,
-      [viewer.ownerSub],
-    );
-    const at = latest[0]?.latest;
-    if (at) {
-      const iso = String(at);
-      await sql(
-        `update work_sessions set paid_at = null where owner_sub = $1 and paid_at = $2::timestamptz`,
-        [viewer.ownerSub, iso],
-      );
-      await sql(
-        `update finance_transactions set reimbursed_at = null where owner_sub = $1 and reimbursed_at = $2::timestamptz`,
-        [viewer.ownerSub, iso],
-      );
-    }
+    await undoLastPayment(viewer.ownerSub);
   }
 
   return jsonPrivate(await loadHubSnapshot(viewer));

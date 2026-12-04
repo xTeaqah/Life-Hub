@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   Briefcase,
+  History,
   Landmark,
   Plus,
   Settings,
@@ -51,6 +53,7 @@ import {
   dayHeading,
   formatCurrency,
   formatCurrencyExact,
+  formatShortDate,
   groupByDate,
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
@@ -73,6 +76,8 @@ interface FinancesViewProps {
   }) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onSetIncomeOwed: (id: string, countsTowardOwed: boolean) => Promise<void>;
+  onMoveAccount: (id: string, account: PaidFrom) => Promise<void>;
+  onTransfer: (payload: { from: PaidFrom; to: PaidFrom; amount: number }) => Promise<void>;
   onSaveBalances: (payload: { bankBalance?: number; cashBalance?: number }) => Promise<void>;
   onSaveBudget: (payload: { category: string; monthlyLimit: number }) => Promise<void>;
   onDeleteBudget: (id: string) => Promise<void>;
@@ -116,6 +121,8 @@ export function FinancesView({
   onAddTransaction,
   onDeleteTransaction,
   onSetIncomeOwed,
+  onMoveAccount,
+  onTransfer,
   onSaveBalances,
   onSaveBudget,
   onDeleteBudget,
@@ -128,6 +135,9 @@ export function FinancesView({
 
   const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
   const [txOpen, setTxOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [transferForm, setTransferForm] = useState({ from: "bank" as PaidFrom, amount: "" });
   const [showAllTx, setShowAllTx] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -182,10 +192,24 @@ export function FinancesView({
       txDate: txForm.txDate,
       taxDeductible: false,
       countsTowardOwed: txForm.type === "income" && txForm.countsTowardOwed,
-      paidFrom: txForm.type === "expense" ? txForm.paidFrom : undefined,
+      paidFrom:
+        txForm.type === "expense" || !txForm.countsTowardOwed ? txForm.paidFrom : undefined,
     });
     setTxForm({ ...txForm, description: "", amount: "" });
     setTxOpen(false);
+  }
+
+  async function handleTransferSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(transferForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    await onTransfer({
+      from: transferForm.from,
+      to: transferForm.from === "bank" ? "cash" : "bank",
+      amount,
+    });
+    setTransferForm({ ...transferForm, amount: "" });
+    setTransferOpen(false);
   }
 
   async function handleBudgetSubmit(e: React.FormEvent) {
@@ -259,6 +283,28 @@ export function FinancesView({
           busy={busy}
           onSave={(amount) => onSaveBalances({ cashBalance: amount })}
         />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="gap-1.5"
+          onClick={() => setTransferOpen(true)}
+        >
+          <ArrowLeftRight className="size-4" />
+          Move money
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="gap-1.5 text-muted-foreground"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History className="size-4" />
+          Balance history
+        </Button>
       </div>
       <Card>
         <CardHeader className="pb-2">
@@ -382,9 +428,19 @@ export function FinancesView({
                           </Badge>
                         )}
                         {tx.paidFrom && (
-                          <Badge variant="secondary" className="text-[10px]">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            title={`Switch to ${tx.paidFrom === "bank" ? "cash" : "bank"}`}
+                            aria-label={`${tx.paidFrom === "bank" ? "Bank" : "Cash"}. Switch to ${tx.paidFrom === "bank" ? "cash" : "bank"}`}
+                            onClick={() =>
+                              void onMoveAccount(tx.id, tx.paidFrom === "bank" ? "cash" : "bank")
+                            }
+                            className="inline-flex items-center gap-1 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground hover:bg-secondary/70"
+                          >
                             {tx.paidFrom === "bank" ? "Bank" : "Cash"}
-                          </Badge>
+                            <ArrowLeftRight className="size-2.5" />
+                          </button>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -840,8 +896,9 @@ export function FinancesView({
                 />
               </div>
             </div>
-            {txForm.type === "expense" && (
+            {(txForm.type === "expense" || !txForm.countsTowardOwed) && (
               <PaidFromChoice
+                label={txForm.type === "expense" ? "Paid from" : "Paid into"}
                 value={txForm.paidFrom}
                 onChange={(paidFrom) => setTxForm({ ...txForm, paidFrom })}
                 bank={settings.bankBalance}
@@ -875,6 +932,105 @@ export function FinancesView({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Move money</DialogTitle>
+            <DialogDescription>
+              For a cash withdrawal or paying cash into the bank.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleTransferSubmit} className="space-y-3 pt-1">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Direction</p>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Direction">
+                {(
+                  [
+                    { from: "bank", label: "Bank to cash" },
+                    { from: "cash", label: "Cash to bank" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.from}
+                    type="button"
+                    aria-pressed={transferForm.from === option.from}
+                    onClick={() => setTransferForm({ ...transferForm, from: option.from })}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                      transferForm.from === option.from
+                        ? "border-emerald-600 bg-emerald-500/10"
+                        : "hover:bg-muted/60"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="transfer-amount">Amount</Label>
+              <Input
+                id="transfer-amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                inputMode="decimal"
+                value={transferForm.amount}
+                onChange={(e) => setTransferForm({ ...transferForm, amount: e.target.value })}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setTransferOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Move
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Balance history</DialogTitle>
+            <DialogDescription>
+              Everything that changed your bank and cash amounts, newest first.
+            </DialogDescription>
+          </DialogHeader>
+          {snapshot.balanceHistory.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Nothing yet. Payments, income and transfers will show here.
+            </p>
+          ) : (
+            <ul className="max-h-[60vh] divide-y overflow-y-auto rounded-lg border">
+              {snapshot.balanceHistory.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{item.note || item.kind}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {item.account === "bank" ? "Bank" : "Cash"} •{" "}
+                      {formatShortDate(item.createdAt.slice(0, 10))}
+                    </p>
+                  </div>
+                  <p
+                    className={`shrink-0 text-sm font-semibold tabular-nums ${
+                      item.amount >= 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {item.amount >= 0 ? "+" : "-"}
+                    {formatCurrencyExact(Math.abs(item.amount), currency)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </DialogContent>
       </Dialog>
 

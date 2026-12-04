@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { jsonPrivate, requireViewer } from "@/lib/auth";
-import { sql } from "@/lib/db";
+import { MoneyError, setBalances } from "@/lib/money";
 import { loadHubSnapshot } from "@/lib/snapshot";
+import { ensureUserInitialized } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
 
@@ -25,15 +26,13 @@ export async function PATCH(request: Request) {
     return jsonPrivate({ error: "Invalid balance" }, 400);
   }
 
-  const { bankBalance, cashBalance } = parsed.data;
-  await sql(
-    `update user_settings set
-      bank_balance = coalesce($2, bank_balance),
-      cash_balance = coalesce($3, cash_balance),
-      updated_at = now()
-     where owner_sub = $1`,
-    [viewer.ownerSub, bankBalance ?? null, cashBalance ?? null],
-  );
+  await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
+  try {
+    await setBalances(viewer.ownerSub, parsed.data);
+  } catch (error) {
+    if (error instanceof MoneyError) return jsonPrivate({ error: error.message }, error.status);
+    throw error;
+  }
 
   return jsonPrivate(await loadHubSnapshot(viewer));
 }

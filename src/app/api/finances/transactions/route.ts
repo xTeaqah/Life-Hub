@@ -1,7 +1,7 @@
-import crypto from "node:crypto";
 import { z } from "zod";
 import { jsonPrivate, requireViewer } from "@/lib/auth";
-import { sql } from "@/lib/db";
+import { logTransaction, MoneyError } from "@/lib/money";
+import { ensureUserInitialized } from "@/lib/seed";
 import { loadHubSnapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -28,45 +28,13 @@ export async function POST(request: Request) {
     return jsonPrivate({ error: "Invalid transaction payload" }, 400);
   }
 
-  const d = parsed.data;
-  if (d.type === "expense" && !d.paidFrom) {
-    return jsonPrivate({ error: "Choose bank or cash for this payment" }, 400);
+  await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
+  try {
+    await logTransaction(viewer.ownerSub, parsed.data);
+  } catch (error) {
+    if (error instanceof MoneyError) return jsonPrivate({ error: error.message }, error.status);
+    throw error;
   }
-  const effectiveTaxDeductible =
-    d.source === "work_expense" ? true : Boolean(d.taxDeductible);
-  const countsTowardOwed = d.type === "income" && d.source === "personal" && d.countsTowardOwed;
-  const paidFrom = d.type === "expense" ? d.paidFrom ?? null : null;
-  const amount = Math.round(d.amount * 100) / 100;
 
-  await sql(
-    `with inserted as (
-      insert into finance_transactions (
-        id, owner_sub, type, source, category, description, amount, tx_date, tax_deductible,
-        counts_toward_owed, paid_from, is_sample
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false)
-      returning amount, paid_from
-    )
-    update user_settings as settings
-    set bank_balance = settings.bank_balance - case when inserted.paid_from = 'bank' then inserted.amount else 0 end,
-        cash_balance = settings.cash_balance - case when inserted.paid_from = 'cash' then inserted.amount else 0 end,
-        updated_at = now()
-    from inserted
-    where settings.owner_sub = $2`,
-    [
-      crypto.randomUUID(),
-      viewer.ownerSub,
-      d.type,
-      d.source,
-      d.category,
-      d.description,
-      amount,
-      d.txDate,
-      effectiveTaxDeductible,
-      countsTowardOwed,
-      paidFrom,
-    ],
-  );
-
-  const snapshot = await loadHubSnapshot(viewer);
-  return jsonPrivate(snapshot);
+  return jsonPrivate(await loadHubSnapshot(viewer));
 }

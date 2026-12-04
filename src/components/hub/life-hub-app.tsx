@@ -329,6 +329,7 @@ export function LifeHubApp() {
     sessionIds: string[];
     expenseIds: string[];
     incomeIds: string[];
+    account: "bank" | "cash";
   }) {
     await mutate(
       "/api/work/payments",
@@ -337,7 +338,7 @@ export function LifeHubApp() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "mark_paid", ...payment }),
       },
-      "Marked as paid",
+      payment.account === "bank" ? "Marked as paid. Added to your bank" : "Marked as paid. Added to your cash",
     );
   }
 
@@ -385,7 +386,29 @@ export function LifeHubApp() {
     await mutate(
       `/api/finances/transactions/${id}`,
       { method: "PATCH", body: JSON.stringify({ countsTowardOwed }) },
-      countsTowardOwed ? "Added to what you're owed" : "Removed from what you're owed",
+      countsTowardOwed
+        ? "Added to what you're owed"
+        : "Removed from what you're owed. Your bank and cash did not change",
+    );
+  }
+
+  async function handleMoveAccount(id: string, account: "bank" | "cash") {
+    await mutate(
+      `/api/finances/transactions/${id}`,
+      { method: "PATCH", body: JSON.stringify({ paidFrom: account }) },
+      account === "bank" ? "Switched to bank" : "Switched to cash",
+    );
+  }
+
+  async function handleTransfer(payload: {
+    from: "bank" | "cash";
+    to: "bank" | "cash";
+    amount: number;
+  }) {
+    await mutate(
+      "/api/finances/transfer",
+      { method: "POST", body: JSON.stringify(payload) },
+      payload.to === "cash" ? "Moved to cash" : "Moved to bank",
     );
   }
 
@@ -984,6 +1007,8 @@ export function LifeHubApp() {
                 onAddTransaction={handleAddTransaction}
                 onDeleteTransaction={handleDeleteTransaction}
                 onSetIncomeOwed={handleSetIncomeOwed}
+                onMoveAccount={handleMoveAccount}
+                onTransfer={handleTransfer}
                 onSaveBalances={handleSaveBalances}
                 onSaveBudget={handleSaveBudget}
                 onDeleteBudget={handleDeleteBudget}

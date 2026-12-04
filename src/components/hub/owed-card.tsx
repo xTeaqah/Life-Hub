@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatCurrencyExact, formatDuration, formatShortDate } from "@/lib/format";
 import { computeOwed, findLastPayment } from "@/lib/payments";
+import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 import type { CurrencyCode, FinanceTransaction, WorkSession } from "@/lib/types";
 
 const VISIBLE_DAYS = 7;
@@ -25,10 +26,13 @@ interface OwedCardProps {
   today: string;
   hasActiveShift: boolean;
   busy: boolean;
+  bankBalance: number;
+  cashBalance: number;
   onMarkPaid: (payment: {
     sessionIds: string[];
     expenseIds: string[];
     incomeIds: string[];
+    account: PaidFrom;
   }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
 }
@@ -40,11 +44,14 @@ export function OwedCard({
   today,
   hasActiveShift,
   busy,
+  bankBalance,
+  cashBalance,
   onMarkPaid,
   onUndoPayment,
 }: OwedCardProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [account, setAccount] = useState<PaidFrom>("bank");
 
   const owed = useMemo(() => computeOwed(sessions, transactions), [sessions, transactions]);
   const lastPayment = useMemo(() => findLastPayment(sessions, transactions), [sessions, transactions]);
@@ -55,6 +62,7 @@ export function OwedCard({
       sessionIds: owed.sessionIds,
       expenseIds: owed.expenseIds,
       incomeIds: owed.incomeIds,
+      account,
     });
     setConfirmOpen(false);
   }
@@ -180,7 +188,8 @@ export function OwedCard({
           <DialogHeader>
             <DialogTitle>Mark as paid?</DialogTitle>
             <DialogDescription>
-              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed.
+              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed and
+              adds it to the {account === "bank" ? "bank" : "cash"} amount.
               {owed.expenses > 0
                 ? ` Work expenses in it (${formatCurrencyExact(owed.expenses, currency)}) count as paid back, so they come off your spending in Finances.`
                 : ""}
@@ -189,6 +198,14 @@ export function OwedCard({
                 : " Nothing new is added as income."}
             </DialogDescription>
           </DialogHeader>
+          <PaidFromChoice
+            label="Paid into"
+            value={account}
+            onChange={setAccount}
+            bank={bankBalance}
+            cash={cashBalance}
+            currency={currency}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
               Cancel
