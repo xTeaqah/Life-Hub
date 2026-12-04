@@ -8,6 +8,7 @@ import {
   Briefcase,
   Landmark,
   Plus,
+  Settings,
   Trash2,
   TrendingUp,
   Wallet,
@@ -231,7 +232,7 @@ export function FinancesView({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3">
         <BalanceCard
           key={`bank-${settings.bankBalance}`}
           title="Amount in Bank"
@@ -254,27 +255,27 @@ export function FinancesView({
           busy={busy}
           onSave={(amount) => onSaveBalances({ cashBalance: amount })}
         />
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                <Wallet className="size-4" />
-              </span>
-              Due to be paid
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            <p className="text-2xl font-bold tabular-nums" data-testid="finance-due">
-              {formatCurrencyExact(owed.total, currency)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {owed.extraPay > 0
-                ? `${formatCurrencyExact(owed.extraPay, currency)} of this is extra pay you logged. Mark it paid from My Work once you've been paid.`
-                : "Unpaid shifts, expenses to claim, and extra pay you add here."}
-            </p>
-          </CardContent>
-        </Card>
       </div>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Wallet className="size-4" />
+            </span>
+            Due to be paid
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-1">
+          <p className="text-2xl font-bold tabular-nums" data-testid="finance-due">
+            {formatCurrencyExact(owed.total, currency)}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {owed.extraPay > 0
+              ? `${formatCurrencyExact(owed.extraPay, currency)} of this is extra pay you logged. Mark it paid from My Work once you've been paid.`
+              : "Unpaid shifts, expenses to claim, and extra pay you add here."}
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Unified Ledger */}
       <Card>
@@ -1030,6 +1031,12 @@ function BalanceCard({
   onSave: (amount: number) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(saved.toFixed(2));
+  const [editing, setEditing] = useState(false);
+
+  function closeEditor() {
+    setDraft(saved.toFixed(2));
+    setEditing(false);
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -1040,33 +1047,51 @@ function BalanceCard({
 
   return (
     <Card>
-      <CardHeader className="pb-2">
+      <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
         <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             {icon}
           </span>
-          {title}
+          <span className="leading-tight">{title}</span>
         </CardTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0 text-muted-foreground"
+          aria-label={`Edit ${title}`}
+          aria-expanded={editing}
+          onClick={() => (editing ? closeEditor() : setEditing(true))}
+        >
+          <Settings className="size-4" />
+        </Button>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-2xl font-bold tabular-nums" data-testid={testId}>
           {formatCurrencyExact(saved, currency)}
         </p>
-        <form onSubmit={(event) => void handleSubmit(event)} className="flex items-center gap-2">
-          <Input
-            id={inputId}
-            type="number"
-            step="0.01"
-            inputMode="decimal"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            aria-label={title}
-            className="h-8"
-          />
-          <Button type="submit" size="sm" variant="outline" disabled={busy} className="shrink-0">
-            Save
-          </Button>
-        </form>
+        {editing && (
+          <form onSubmit={(event) => void handleSubmit(event)} className="space-y-2">
+            <Input
+              id={inputId}
+              type="number"
+              step="0.01"
+              inputMode="decimal"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              aria-label={title}
+              className="h-8"
+            />
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" disabled={busy} className="flex-1">
+                Save
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={closeEditor}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
       </CardContent>
     </Card>
   );
