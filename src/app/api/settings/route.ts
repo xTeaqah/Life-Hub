@@ -18,6 +18,7 @@ const settingsSchema = z.object({
   carbsGoal: z.number().int().min(0).max(1500).optional(),
   fatGoal: z.number().int().min(10).max(400).optional(),
   targetWeight: z.number().min(30).max(500).optional(),
+  gainPace: z.enum(["steady", "faster"]).optional(),
   weeklyGymGoal: z.number().int().min(1).max(14).optional(),
 });
 
@@ -46,7 +47,8 @@ export async function PATCH(request: Request) {
       carbs_goal = coalesce($11, carbs_goal),
       fat_goal = coalesce($12, fat_goal),
       target_weight = coalesce($13, target_weight),
-      weekly_gym_goal = coalesce($14, weekly_gym_goal),
+      gain_pace = coalesce($14, gain_pace),
+      weekly_gym_goal = coalesce($15, weekly_gym_goal),
       updated_at = now()
      where owner_sub = $1`,
     [
@@ -63,6 +65,7 @@ export async function PATCH(request: Request) {
       d.carbsGoal ?? null,
       d.fatGoal ?? null,
       d.targetWeight ?? null,
+      d.gainPace ?? null,
       d.weeklyGymGoal ?? null,
     ],
   );

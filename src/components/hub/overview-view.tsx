@@ -83,13 +83,15 @@ export function OverviewView({
   const greeting = getGreeting();
   const displayName = settings.displayName || snapshot.viewer.name || "there";
 
+  const proteinTarget = analytics.health.weightPlan.proteinTarget;
+  const calorieTarget = analytics.health.weightPlan.calorieTarget ?? settings.calorieGoal;
   const proteinPct = Math.min(
     100,
-    Math.round((analytics.health.todayProtein / Math.max(1, settings.proteinGoal)) * 100),
+    Math.round((analytics.health.todayProtein / Math.max(1, proteinTarget)) * 100),
   );
   const calPct = Math.min(
     100,
-    Math.round((analytics.health.todayCalories / Math.max(1, settings.calorieGoal)) * 100),
+    Math.round((analytics.health.todayCalories / Math.max(1, calorieTarget)) * 100),
   );
   const monthWorkPct = Math.min(
     100,
@@ -395,14 +397,14 @@ export function OverviewView({
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Target: {formatWeight(settings.targetWeight, unit)}
+                {analytics.health.weightPlan.headline}
               </p>
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">Protein today</span>
                 <span className="font-medium tabular-nums">
-                  {analytics.health.todayProtein}g / {settings.proteinGoal}g
+                  {analytics.health.todayProtein}g / {proteinTarget}g
                 </span>
               </div>
               <Progress value={proteinPct} className="h-1.5" />

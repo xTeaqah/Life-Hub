@@ -406,6 +406,14 @@ export async function seedSampleDataForUser(ownerSub: string): Promise<void> {
     { daysAgo: 1, mealType: "Snack", name: "Greek Yogurt & Honey", calories: 340, protein: 34, carbs: 38, fat: 4 },
   ];
 
+  for (const daysAgo of [2, 3, 4, 5, 6, 7, 8]) {
+    meals.push(
+      { daysAgo, mealType: "Breakfast", name: "Protein Oats, Whey & Blueberries", calories: 640, protein: 48, carbs: 76, fat: 14 },
+      { daysAgo, mealType: "Lunch", name: "Grilled Chicken, Jasmine Rice & Avocado Bowl", calories: 820, protein: 64, carbs: 88, fat: 22 },
+      { daysAgo, mealType: "Dinner", name: "Lean Beef Mince Pasta", calories: 890, protein: 62, carbs: 108, fat: 20 },
+    );
+  }
+
   for (const meal of meals) {
     await sql(
       `insert into meal_logs (

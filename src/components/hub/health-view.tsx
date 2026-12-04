@@ -19,6 +19,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -49,7 +50,8 @@ import { BarcodeScannerDialog } from "@/components/hub/barcode-scanner-dialog";
 import type { HubAnalytics } from "@/lib/analytics";
 import { formatWeight } from "@/lib/format";
 import { type FoodProduct, macrosForGrams } from "@/lib/food";
-import type { HubSnapshot } from "@/lib/types";
+import type { HubSnapshot, MealLog, UserSettings } from "@/lib/types";
+import { formatPaceAmount, pacePerWeekInUnit, type WeightPlan } from "@/lib/weight-plan";
 
 interface HealthViewProps {
   snapshot: HubSnapshot;
@@ -84,17 +86,26 @@ interface HealthViewProps {
   }) => Promise<void>;
   onToggleSupplement: (supplementId: string, taken: boolean) => Promise<void>;
   onDeleteSupplement: (id: string) => Promise<void>;
+  onSaveSettings: (patch: Partial<UserSettings>) => Promise<void>;
 }
 
-const QUICK_MEAL_PRESETS = [
-  { name: "Protein Oats & Berries", mealType: "Breakfast", calories: 620, protein: 46, carbs: 74, fat: 14 },
-  { name: "Chicken, Rice & Avocado", mealType: "Lunch", calories: 810, protein: 62, carbs: 86, fat: 22 },
-  { name: "Whey Shake & Banana", mealType: "Post-Workout", calories: 280, protein: 32, carbs: 34, fat: 3 },
-  { name: "4 Eggs on Sourdough", mealType: "Breakfast", calories: 600, protein: 38, carbs: 46, fat: 28 },
-  { name: "Greek Yogurt & Honey", mealType: "Snack", calories: 340, protein: 34, carbs: 38, fat: 4 },
-];
+const MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Post-Workout", "Snack"] as const;
 
 const SUPPLEMENT_TIMINGS = ["Morning", "Pre-Workout", "Post-Workout", "Evening"];
+
+function recentMeals(meals: MealLog[]): MealLog[] {
+  const seen = new Set<string>();
+  const picked: MealLog[] = [];
+  const sorted = [...meals].sort((a, b) => b.logDate.localeCompare(a.logDate));
+  for (const meal of sorted) {
+    const key = [meal.mealType, meal.name, meal.calories, meal.protein, meal.carbs, meal.fat].join("|");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push(meal);
+    if (picked.length === 8) break;
+  }
+  return picked;
+}
 
 const EMPTY_MEAL_FORM = {
   mealType: "Lunch",
@@ -117,6 +128,7 @@ export function HealthView({
   onAddSupplement,
   onToggleSupplement,
   onDeleteSupplement,
+  onSaveSettings,
 }: HealthViewProps) {
   const { settings, today } = snapshot;
   const unit = settings.weightUnit;
@@ -154,23 +166,36 @@ export function HealthView({
   });
 
   const todayMeals = snapshot.meals.filter((m) => m.logDate === today);
+  const plan = analytics.health.weightPlan;
+  const calorieGoal = plan.calorieTarget ?? settings.calorieGoal;
+  const proteinGoal = plan.proteinTarget;
+  const repeats = recentMeals(snapshot.meals);
+  const mealGroups = [
+    ...MEAL_TYPES.map((type) => ({
+      type,
+      items: todayMeals.filter((meal) => meal.mealType === type),
+    })),
+    {
+      type: "Other",
+      items: todayMeals.filter(
+        (meal) => !MEAL_TYPES.includes(meal.mealType as (typeof MEAL_TYPES)[number]),
+      ),
+    },
+  ].filter((group) => group.items.length > 0);
 
   const calPct = Math.min(
     100,
-    Math.round((analytics.health.todayCalories / Math.max(1, settings.calorieGoal)) * 100),
+    Math.round((analytics.health.todayCalories / Math.max(1, calorieGoal)) * 100),
   );
   const proPct = Math.min(
     100,
-    Math.round((analytics.health.todayProtein / Math.max(1, settings.proteinGoal)) * 100),
+    Math.round((analytics.health.todayProtein / Math.max(1, proteinGoal)) * 100),
   );
-  const carbPct = Math.min(
-    100,
-    Math.round((analytics.health.todayCarbs / Math.max(1, settings.carbsGoal)) * 100),
-  );
-  const fatPct = Math.min(
-    100,
-    Math.round((analytics.health.todayFat / Math.max(1, settings.fatGoal)) * 100),
-  );
+  const trendWeights = analytics.health.weightTrendSeries.map((point) => point.weight);
+  const chartMin =
+    trendWeights.length > 0 ? Math.min(...trendWeights, settings.targetWeight) - 0.8 : 0;
+  const chartMax =
+    trendWeights.length > 0 ? Math.max(...trendWeights, settings.targetWeight) + 0.8 : 1;
 
   async function handleMetricSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -302,6 +327,145 @@ export function HealthView({
         </div>
       </div>
 
+      <IdealWeightCard
+        key={plan.idealWeight}
+        plan={plan}
+        unit={unit}
+        busy={busy}
+        onSave={onSaveSettings}
+      />
+
+      {/* Nutrition & Macros */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Utensils className="size-4 text-teal-600 dark:text-teal-400" />
+              Today&apos;s Food &amp; Macros
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {plan.calorieTarget != null
+                ? `${analytics.health.todayCalories} / ${calorieGoal} kcal • ${Math.max(0, calorieGoal - analytics.health.todayCalories)} kcal left on today's target`
+                : plan.intakeNote}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setScanOpen(true)}
+              disabled={scanBusy}
+              className="gap-1.5"
+            >
+              <ScanBarcode className="size-4" />
+              Scan
+            </Button>
+            <Button size="sm" onClick={() => setMealOpen(true)} className="gap-1.5">
+              <Plus className="size-4" />
+              Custom Meal
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg bg-muted/50 p-3">
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Calories</span>
+                <span className="font-semibold tabular-nums">{calPct}%</span>
+              </div>
+              <p className="text-base font-bold tabular-nums">
+                {analytics.health.todayCalories}{" "}
+                <span className="text-xs font-normal text-muted-foreground">/ {calorieGoal}</span>
+              </p>
+              <Progress value={calPct} className="h-1.5" />
+            </div>
+            <div className="space-y-1.5 rounded-lg bg-muted/50 p-3">
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Protein</span>
+                <span className="font-semibold tabular-nums">{proPct}%</span>
+              </div>
+              <p className="text-base font-bold tabular-nums">
+                {analytics.health.todayProtein}g{" "}
+                <span className="text-xs font-normal text-muted-foreground">/ {proteinGoal}g</span>
+              </p>
+              <Progress value={proPct} className="h-1.5" />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Carbs {analytics.health.todayCarbs}g / {settings.carbsGoal}g · Fat {analytics.health.todayFat}g / {settings.fatGoal}g
+          </p>
+
+          {repeats.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Eat again</p>
+              <div className="flex flex-wrap gap-2">
+                {repeats.map((meal) => (
+                  <Button
+                    key={`${meal.mealType}-${meal.name}-${meal.calories}`}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    className="h-8 text-xs"
+                    onClick={() =>
+                      void onAddMeal({
+                        logDate: today,
+                        mealType: meal.mealType,
+                        name: meal.name,
+                        calories: meal.calories,
+                        protein: meal.protein,
+                        carbs: meal.carbs,
+                        fat: meal.fat,
+                        barcode: meal.barcode,
+                        grams: meal.grams,
+                      })
+                    }
+                  >
+                    + {meal.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {todayMeals.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
+              Nothing logged today. Scan a barcode or add a meal, and it stays here to repeat.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {mealGroups.map((group) => (
+                <div key={group.type}>
+                  <p className="pb-1 text-xs font-medium text-muted-foreground">{group.type}</p>
+                  <div className="divide-y">
+                    {group.items.map((meal) => (
+                      <div key={meal.id} className="flex items-center justify-between gap-3 py-2.5">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{meal.name}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                            {meal.grams != null && `${meal.grams}g • `}
+                            {meal.calories} kcal • P {meal.protein}g • C {meal.carbs}g • F {meal.fat}g
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7 text-muted-foreground hover:text-destructive"
+                          onClick={() => onDeleteMeal(meal.id)}
+                          aria-label={`Delete ${meal.name}`}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Top Health & Gym Synergy KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
@@ -344,12 +508,12 @@ export function HealthView({
               {analytics.health.todayProtein}g
               <span className="text-sm font-normal text-muted-foreground">
                 {" "}
-                / {settings.proteinGoal}g
+                / {proteinGoal}g
               </span>
             </p>
             <Progress value={proPct} className="h-1.5" />
             <p className="text-xs text-muted-foreground">
-              {Math.max(0, settings.proteinGoal - analytics.health.todayProtein)}g left today
+              {Math.max(0, proteinGoal - analytics.health.todayProtein)}g left today
             </p>
           </CardContent>
         </Card>
@@ -484,7 +648,7 @@ export function HealthView({
             <div>
               <CardTitle className="text-base">Weight &amp; 7-Day Smoothed Trend</CardTitle>
               <p className="text-xs text-muted-foreground">
-                Target: {formatWeight(settings.targetWeight, unit)} • Amber dots mark Gym Days
+                Dashed line is {formatWeight(settings.targetWeight, unit)}. Amber dots mark gym days.
               </p>
             </div>
           </CardHeader>
@@ -502,8 +666,13 @@ export function HealthView({
                     tick={{ fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
-                    domain={["dataMin - 0.8", "dataMax + 0.8"]}
+                    domain={[chartMin, chartMax]}
                     width={44}
+                  />
+                  <ReferenceLine
+                    y={settings.targetWeight}
+                    stroke="#0f766e"
+                    strokeDasharray="4 4"
                   />
                   <Tooltip
                     formatter={(val, key) => [
@@ -636,157 +805,6 @@ export function HealthView({
           </CardContent>
         </Card>
       </div>
-
-      {/* Nutrition & Macros */}
-      <Card>
-        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Utensils className="size-4 text-teal-600 dark:text-teal-400" />
-              Today&apos;s Food &amp; Macros
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              {analytics.health.todayCalories} / {settings.calorieGoal} kcal •{" "}
-              {Math.max(0, settings.calorieGoal - analytics.health.todayCalories)} kcal remaining
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setScanOpen(true)}
-              disabled={scanBusy}
-              className="gap-1.5"
-            >
-              <ScanBarcode className="size-4" />
-              Scan
-            </Button>
-            <Button size="sm" onClick={() => setMealOpen(true)} className="gap-1.5">
-              <Plus className="size-4" />
-              Custom Meal
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {/* Macro Progress Bars */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Calories</span>
-                <span className="font-semibold tabular-nums">{calPct}%</span>
-              </div>
-              <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayCalories}{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  / {settings.calorieGoal}
-                </span>
-              </p>
-              <Progress value={calPct} className="h-1.5" />
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Protein</span>
-                <span className="font-semibold tabular-nums">{proPct}%</span>
-              </div>
-              <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayProtein}g{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  / {settings.proteinGoal}g
-                </span>
-              </p>
-              <Progress value={proPct} className="h-1.5" />
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Carbs</span>
-                <span className="font-semibold tabular-nums">{carbPct}%</span>
-              </div>
-              <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayCarbs}g{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  / {settings.carbsGoal}g
-                </span>
-              </p>
-              <Progress value={carbPct} className="h-1.5" />
-            </div>
-            <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Fat</span>
-                <span className="font-semibold tabular-nums">{fatPct}%</span>
-              </div>
-              <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayFat}g{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  / {settings.fatGoal}g
-                </span>
-              </p>
-              <Progress value={fatPct} className="h-1.5" />
-            </div>
-          </div>
-
-          {/* 1-Tap Quick Meal Add */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">
-              1-Tap Quick Add Meal
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {QUICK_MEAL_PRESETS.map((preset) => (
-                <Button
-                  key={preset.name}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  className="h-8 text-xs"
-                  onClick={() =>
-                    onAddMeal({
-                      logDate: today,
-                      ...preset,
-                    })
-                  }
-                >
-                  + {preset.name} ({preset.protein}g P)
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {/* Logged Meals Today */}
-          {todayMeals.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-              No meals logged today yet. Tap a quick meal above or add a custom meal.
-            </div>
-          ) : (
-            <div className="divide-y">
-              {todayMeals.map((m) => (
-                <div key={m.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary" className="text-[10px]">
-                        {m.mealType}
-                      </Badge>
-                      <p className="truncate text-sm font-medium">{m.name}</p>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                      {m.grams != null && `${m.grams}g • `}
-                      {m.calories} kcal • P {m.protein}g • C {m.carbs}g • F {m.fat}g
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 text-muted-foreground hover:text-destructive"
-                    onClick={() => onDeleteMeal(m.id)}
-                    aria-label={`Delete ${m.name}`}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Log Custom Meal Dialog */}
       <Dialog open={mealOpen} onOpenChange={handleMealDialogChange}>
@@ -993,5 +1011,92 @@ export function HealthView({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function IdealWeightCard({
+  plan,
+  unit,
+  busy,
+  onSave,
+}: {
+  plan: WeightPlan;
+  unit: UserSettings["weightUnit"];
+  busy: boolean;
+  onSave: (patch: Partial<UserSettings>) => Promise<void>;
+}) {
+  const [ideal, setIdeal] = useState(String(plan.idealWeight));
+  const parsed = Number(ideal);
+  const canSave = Number.isFinite(parsed) && parsed >= 30 && parsed <= 500;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Scale className="size-4 text-teal-600 dark:text-teal-400" />
+          Ideal weight
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">{plan.headline}</p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!canSave) return;
+            void onSave({ targetWeight: Math.round(parsed * 10) / 10 });
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="ideal-weight">Ideal ({unit})</Label>
+            <Input
+              id="ideal-weight"
+              type="number"
+              step="0.1"
+              inputMode="decimal"
+              value={ideal}
+              onChange={(event) => setIdeal(event.target.value)}
+              className="w-32 tabular-nums"
+            />
+          </div>
+          <Button type="submit" size="sm" disabled={busy || !canSave}>
+            Save
+          </Button>
+        </form>
+
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Pace</p>
+          <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="Weekly pace">
+            {(["steady", "faster"] as const).map((pace) => {
+              const label = `${formatPaceAmount(pacePerWeekInUnit(pace, unit))} ${unit} a week`;
+              const selected = plan.pace === pace;
+              return (
+                <button
+                  key={pace}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={busy}
+                  onClick={() => void onSave({ gainPace: pace })}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                    selected ? "bg-teal-600 text-white" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-1 text-sm">
+          <p>{plan.intakeNote}</p>
+          {plan.nudgeNote && <p className="text-muted-foreground">{plan.nudgeNote}</p>}
+          <p className="text-muted-foreground">{plan.proteinNote}</p>
+          <p className="text-xs text-muted-foreground">
+            About 7,700 kcal per kg. The 7-day trend is what checks the pace.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

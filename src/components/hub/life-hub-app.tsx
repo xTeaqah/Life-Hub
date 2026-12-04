@@ -1046,6 +1046,7 @@ export function LifeHubApp() {
                     onAddSupplement={handleAddSupplement}
                     onToggleSupplement={handleToggleSupplement}
                     onDeleteSupplement={handleDeleteSupplement}
+                    onSaveSettings={handleSaveSettings}
                   />
                 )}
               </div>

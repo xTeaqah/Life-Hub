@@ -45,6 +45,7 @@ export function SettingsDialog({ settings, onSave, onSignOut, trigger }: Setting
     carbsGoal: String(settings.carbsGoal),
     fatGoal: String(settings.fatGoal),
     targetWeight: String(settings.targetWeight),
+    gainPace: settings.gainPace,
     weeklyGymGoal: String(settings.weeklyGymGoal),
   });
 
@@ -63,6 +64,7 @@ export function SettingsDialog({ settings, onSave, onSignOut, trigger }: Setting
         carbsGoal: String(settings.carbsGoal),
         fatGoal: String(settings.fatGoal),
         targetWeight: String(settings.targetWeight),
+        gainPace: settings.gainPace,
         weeklyGymGoal: String(settings.weeklyGymGoal),
       });
     }
@@ -86,6 +88,7 @@ export function SettingsDialog({ settings, onSave, onSignOut, trigger }: Setting
         carbsGoal: Math.round(Number(form.carbsGoal) || 280),
         fatGoal: Math.round(Number(form.fatGoal) || 75),
         targetWeight: Number(form.targetWeight) || 80,
+        gainPace: form.gainPace,
         weeklyGymGoal: Math.round(Number(form.weeklyGymGoal) || 4),
       });
       setOpen(false);
@@ -265,7 +268,7 @@ export function SettingsDialog({ settings, onSave, onSignOut, trigger }: Setting
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="s-tweight">Target ({form.weightUnit})</Label>
+                <Label htmlFor="s-tweight">Ideal weight ({form.weightUnit})</Label>
                 <Input
                   id="s-tweight"
                   type="number"
@@ -273,6 +276,29 @@ export function SettingsDialog({ settings, onSave, onSignOut, trigger }: Setting
                   value={form.targetWeight}
                   onChange={(e) => setForm({ ...form, targetWeight: e.target.value })}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Weight pace</Label>
+                <Select
+                  value={form.gainPace}
+                  onValueChange={(value) => {
+                    if (value === "steady" || value === "faster") {
+                      setForm({ ...form, gainPace: value });
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="steady">
+                      {form.weightUnit === "lbs" ? "0.6 lb a week" : "0.25 kg a week"}
+                    </SelectItem>
+                    <SelectItem value="faster">
+                      {form.weightUnit === "lbs" ? "1.1 lb a week" : "0.5 kg a week"}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="s-gym">Workouts / Week</Label>

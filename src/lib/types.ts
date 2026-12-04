@@ -1,5 +1,6 @@
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 export type WeightUnit = "kg" | "lbs";
+export type GainPace = "steady" | "faster";
 
 export interface UserSettings {
   displayName: string;
@@ -14,6 +15,7 @@ export interface UserSettings {
   carbsGoal: number;
   fatGoal: number;
   targetWeight: number;
+  gainPace: GainPace;
   weeklyGymGoal: number;
   seededSample: boolean;
   bankBalance: number;

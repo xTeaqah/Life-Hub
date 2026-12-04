@@ -6,6 +6,7 @@ import type {
   WorkSession,
 } from "./types";
 import { daysAgoISO, formatShortDate, startOfMonthISO, startOfWeekISO } from "./format";
+import { buildWeightPlan, type WeightPlan } from "./weight-plan";
 
 export interface BudgetSummary {
   id: string;
@@ -114,6 +115,7 @@ export interface HubAnalytics {
     supplementsWithStatus: SupplementWithStatus[];
     supplementsTakenToday: number;
     supplementsTotal: number;
+    weightPlan: WeightPlan;
   };
   momentumScore: number;
   insights: SmartInsight[];
@@ -437,14 +439,27 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
   const todayCarbs = todayMeals.reduce((a, m) => a + m.carbs, 0);
   const todayFat = todayMeals.reduce((a, m) => a + m.fat, 0);
 
-  // Count how many of the last 7 days hit >= 85% of protein target
+  const weightPlan = buildWeightPlan({
+    unit: settings.weightUnit,
+    currentWeight: latestMetric?.weight ?? null,
+    idealWeight: settings.targetWeight,
+    pace: settings.gainPace,
+    today,
+    meals: snapshot.meals.map((meal) => ({ logDate: meal.logDate, calories: meal.calories })),
+    metrics: snapshot.bodyMetrics.map((metric) => ({
+      logDate: metric.logDate,
+      weight: metric.weight,
+    })),
+  });
+
+  // Count how many of the last 7 days hit >= 85% of the protein target for current weight
   let proteinHitDays7d = 0;
   for (let i = 0; i < 7; i++) {
     const d = daysAgoISO(i, baseDate);
     const p = snapshot.meals
       .filter((m) => m.logDate === d)
       .reduce((a, m) => a + m.protein, 0);
-    if (p >= settings.proteinGoal * 0.85) proteinHitDays7d++;
+    if (p >= weightPlan.proteinTarget * 0.85) proteinHitDays7d++;
   }
 
   // Supplements & streaks
@@ -554,7 +569,7 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
       domain: "health",
       tone: "info",
       title: `Weight trend: ${sign}${weightDelta14d} ${settings.weightUnit} (14d)`,
-      detail: `7-day smoothed average is ${rolling7dWeight?.toFixed(1)} ${settings.weightUnit} vs ${settings.targetWeight} ${settings.weightUnit} goal. ${Math.max(0, settings.proteinGoal - todayProtein)}g protein left today.`,
+      detail: `${weightPlan.headline} ${Math.max(0, weightPlan.proteinTarget - todayProtein)}g protein left today.`,
     });
   }
 
@@ -620,6 +635,7 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
       supplementsWithStatus,
       supplementsTakenToday,
       supplementsTotal,
+      weightPlan,
     },
     momentumScore,
     insights: insights.slice(0, 4),

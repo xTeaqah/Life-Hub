@@ -44,7 +44,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     sql<Record<string, unknown>>(
       `select display_name, currency, weight_unit, default_hourly_rate, tax_rate_percent,
               weekly_work_hours_goal, monthly_income_goal, calorie_goal, protein_goal,
-              carbs_goal, fat_goal, target_weight, weekly_gym_goal, seeded_sample,
+              carbs_goal, fat_goal, target_weight, gain_pace, weekly_gym_goal, seeded_sample,
               bank_balance, cash_balance
        from user_settings where owner_sub = $1`,
       [viewer.ownerSub],
@@ -164,6 +164,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     carbsGoal: num(s.carbs_goal, 300),
     fatGoal: num(s.fat_goal, 80),
     targetWeight: num(s.target_weight, 82),
+    gainPace: s.gain_pace === "faster" ? "faster" : "steady",
     weeklyGymGoal: num(s.weekly_gym_goal, 4),
     seededSample: Boolean(s.seeded_sample),
     bankBalance: num(s.bank_balance),
