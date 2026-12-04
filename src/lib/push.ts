@@ -32,6 +32,17 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   }
 }
 
+const DEFAULT_VAPID_SUBJECT = "mailto:life-hub@example.com";
+
+/** web-push needs a mailto: or https: URL, but people naturally set a bare email address. */
+export function normalizeVapidSubject(value: string | undefined): string {
+  const subject = value?.trim() ?? "";
+  if (subject === "") return DEFAULT_VAPID_SUBJECT;
+  if (/^https?:\/\//i.test(subject)) return subject;
+  const email = subject.replace(/^mailto:/i, "");
+  return /^[^\s@]+@[^\s@]+$/.test(email) ? `mailto:${email}` : DEFAULT_VAPID_SUBJECT;
+}
+
 export function ensureVapid(): Promise<string> {
   globalForPush.__lifeHubVapid ??= loadVapid().catch((error: unknown) => {
     globalForPush.__lifeHubVapid = undefined;
@@ -59,7 +70,7 @@ async function loadVapid(): Promise<string> {
 
   const row = rows[0];
   setVapidDetails(
-    process.env.VAPID_SUBJECT?.trim() || "mailto:life-hub@example.com",
+    normalizeVapidSubject(process.env.VAPID_SUBJECT),
     row.public_key,
     row.private_key,
   );
