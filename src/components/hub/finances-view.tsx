@@ -58,6 +58,7 @@ import {
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
 import { BillsCard, type BillPayload } from "@/components/hub/bills-card";
+import { InvestPanel } from "@/components/hub/invest/panel";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 
 interface FinancesViewProps {
@@ -118,6 +119,37 @@ const INCOME_CATEGORIES = [
   "Other Income",
 ];
 
+function SectionSwitch({
+  value,
+  onChange,
+}: {
+  value: "money" | "invest";
+  onChange: (value: "money" | "invest") => void;
+}) {
+  const options = [
+    { id: "money", label: "Money" },
+    { id: "invest", label: "Invest" },
+  ] as const;
+  return (
+    <div role="tablist" aria-label="Finances section" className="inline-flex rounded-lg bg-muted p-1">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="tab"
+          aria-selected={value === option.id}
+          onClick={() => onChange(option.id)}
+          className={`rounded-md px-4 py-1 text-sm font-medium transition-colors ${
+            value === option.id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function FinancesView({
   snapshot,
   analytics,
@@ -140,6 +172,7 @@ export function FinancesView({
   const { settings, today } = snapshot;
   const currency = settings.currency;
 
+  const [section, setSection] = useState<"money" | "invest">("money");
   const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
   const [txOpen, setTxOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -246,6 +279,23 @@ export function FinancesView({
     setGoalOpen(false);
   }
 
+  if (section === "invest") {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Investing</h1>
+            <p className="text-sm text-muted-foreground">
+              A plan built around your risk, your tax-free allowances and your holdings.
+            </p>
+          </div>
+          <SectionSwitch value={section} onChange={setSection} />
+        </div>
+        <InvestPanel />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -256,6 +306,7 @@ export function FinancesView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SectionSwitch value={section} onChange={setSection} />
           <Button
             size="sm"
             onClick={() => setTxOpen(true)}

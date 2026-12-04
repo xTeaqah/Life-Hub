@@ -173,10 +173,14 @@ export function concentrationWarnings(priced: PricedHolding[]): Warning[] {
     });
   }
 
-  const regions = allocationBy(
-    priced.filter((h) => h.region !== "global" && h.region !== "none"),
-    (h) => h.region,
-  );
+  const byRegion = new Map<string, number>();
+  for (const h of priced) {
+    if (h.region === "global" || h.region === "none") continue;
+    byRegion.set(h.region, (byRegion.get(h.region) ?? 0) + h.weight);
+  }
+  const regions = [...byRegion.entries()]
+    .map(([key, weight]) => ({ key, weight }))
+    .sort((a, b) => b.weight - a.weight);
   const top = regions[0];
   if (top && top.weight > 60) {
     warnings.push({

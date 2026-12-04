@@ -135,6 +135,11 @@ describe("portfolio", () => {
     const priced = priceHoldings([holding({ region: "us", units: 90 }), holding({ region: "uk", units: 10 })], []);
     expect(concentrationWarnings(priced).some((w) => w.title.includes("US"))).toBe(true);
   });
+
+  it("measures region share against the whole portfolio", () => {
+    const priced = priceHoldings([holding({ region: "global", units: 70 }), holding({ region: "uk", units: 30 })], []);
+    expect(concentrationWarnings(priced)).toEqual([]);
+  });
 });
 
 describe("projection", () => {
