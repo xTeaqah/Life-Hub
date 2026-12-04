@@ -59,7 +59,19 @@ export async function DELETE(
   }
 
   await sql(
-    "delete from finance_transactions where id = $1 and owner_sub = $2",
+    `with removed as (
+      delete from finance_transactions
+      where id = $1 and owner_sub = $2
+      returning type, amount, paid_from
+    )
+    update user_settings as settings
+    set bank_balance = settings.bank_balance + case
+          when removed.type = 'expense' and removed.paid_from = 'bank' then removed.amount else 0 end,
+        cash_balance = settings.cash_balance + case
+          when removed.type = 'expense' and removed.paid_from = 'cash' then removed.amount else 0 end,
+        updated_at = now()
+    from removed
+    where settings.owner_sub = $2`,
     [id, viewer.ownerSub],
   );
 

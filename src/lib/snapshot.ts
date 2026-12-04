@@ -61,7 +61,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     sql<Record<string, unknown>>(
       `select id, type, source, work_session_id, category, description, amount,
               to_char(tx_date, 'YYYY-MM-DD') as tx_date, tax_deductible, reimbursed_at,
-              counts_toward_owed, is_sample
+              counts_toward_owed, paid_from, is_sample
        from finance_transactions
        where owner_sub = $1
        order by tx_date desc, created_at desc
@@ -200,6 +200,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     taxDeductible: Boolean(r.tax_deductible),
     reimbursedAt: r.reimbursed_at ? new Date(String(r.reimbursed_at)).toISOString() : null,
     countsTowardOwed: Boolean(r.counts_toward_owed),
+    paidFrom: r.paid_from === "bank" || r.paid_from === "cash" ? r.paid_from : null,
     isSample: Boolean(r.is_sample),
   }));
 

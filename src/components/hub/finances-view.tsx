@@ -54,6 +54,7 @@ import {
   groupByDate,
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
+import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 
 interface FinancesViewProps {
   snapshot: HubSnapshot;
@@ -68,6 +69,7 @@ interface FinancesViewProps {
     txDate: string;
     taxDeductible: boolean;
     countsTowardOwed?: boolean;
+    paidFrom?: "bank" | "cash";
   }) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onSetIncomeOwed: (id: string, countsTowardOwed: boolean) => Promise<void>;
@@ -137,6 +139,7 @@ export function FinancesView({
     amount: "",
     txDate: today,
     countsTowardOwed: true,
+    paidFrom: "bank" as PaidFrom,
   });
 
   const [budgetForm, setBudgetForm] = useState({
@@ -179,6 +182,7 @@ export function FinancesView({
       txDate: txForm.txDate,
       taxDeductible: false,
       countsTowardOwed: txForm.type === "income" && txForm.countsTowardOwed,
+      paidFrom: txForm.type === "expense" ? txForm.paidFrom : undefined,
     });
     setTxForm({ ...txForm, description: "", amount: "" });
     setTxOpen(false);
@@ -375,6 +379,11 @@ export function FinancesView({
                         {tx.taxDeductible && !tx.reimbursedAt && (
                           <Badge variant="secondary" className="text-[10px]">
                             Tax Deductible
+                          </Badge>
+                        )}
+                        {tx.paidFrom && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {tx.paidFrom === "bank" ? "Bank" : "Cash"}
                           </Badge>
                         )}
                       </div>
@@ -831,6 +840,15 @@ export function FinancesView({
                 />
               </div>
             </div>
+            {txForm.type === "expense" && (
+              <PaidFromChoice
+                value={txForm.paidFrom}
+                onChange={(paidFrom) => setTxForm({ ...txForm, paidFrom })}
+                bank={settings.bankBalance}
+                cash={settings.cashBalance}
+                currency={currency}
+              />
+            )}
             {txForm.type === "income" && (
               <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
                 <span>

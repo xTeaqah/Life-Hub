@@ -40,6 +40,7 @@ import {
   groupByDate,
 } from "@/lib/format";
 import { OwedCard } from "@/components/hub/owed-card";
+import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 import { TimeClock } from "@/components/hub/time-clock";
 import type { HubSnapshot, UserSettings } from "@/lib/types";
 
@@ -71,6 +72,7 @@ interface WorkViewProps {
     description: string;
     amount: number;
     txDate: string;
+    paidFrom: "bank" | "cash";
   }) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onGoToFinances: () => void;
@@ -115,6 +117,7 @@ export function WorkView({
     description: "",
     amount: "",
     txDate: today,
+    paidFrom: "bank" as PaidFrom,
   });
 
   const completedSessions = snapshot.workSessions.filter((s) => s.clockOut !== null);
@@ -157,6 +160,7 @@ export function WorkView({
       description: expenseForm.description.trim(),
       amount: amt,
       txDate: expenseForm.txDate,
+      paidFrom: expenseForm.paidFrom,
     });
     setExpenseForm({ ...expenseForm, description: "", amount: "" });
     setExpenseOpen(false);
@@ -650,6 +654,13 @@ export function WorkView({
                 />
               </div>
             </div>
+            <PaidFromChoice
+              value={expenseForm.paidFrom}
+              onChange={(paidFrom) => setExpenseForm({ ...expenseForm, paidFrom })}
+              bank={settings.bankBalance}
+              cash={settings.cashBalance}
+              currency={currency}
+            />
             <DialogFooter>
               <Button
                 type="button"

@@ -56,6 +56,7 @@ export interface FinanceTransaction {
   taxDeductible: boolean;
   reimbursedAt: string | null;
   countsTowardOwed: boolean;
+  paidFrom: "bank" | "cash" | null;
   isSample: boolean;
 }
 

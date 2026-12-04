@@ -362,6 +362,7 @@ export function LifeHubApp() {
     txDate: string;
     taxDeductible: boolean;
     countsTowardOwed?: boolean;
+    paidFrom?: "bank" | "cash";
   }) {
     await mutate(
       "/api/finances/transactions",
@@ -967,6 +968,7 @@ export function LifeHubApp() {
                     amount: exp.amount,
                     txDate: exp.txDate,
                     taxDeductible: true,
+                    paidFrom: exp.paidFrom,
                   })
                 }
                 onDeleteTransaction={handleDeleteTransaction}
