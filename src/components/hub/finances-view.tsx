@@ -7,9 +7,7 @@ import {
   Banknote,
   Briefcase,
   Landmark,
-  PiggyBank,
   Plus,
-  Target,
   Trash2,
   TrendingUp,
   Wallet,
@@ -49,9 +47,10 @@ import {
 import type { HubAnalytics } from "@/lib/analytics";
 import { computeOwed } from "@/lib/payments";
 import {
+  dayHeading,
   formatCurrency,
   formatCurrencyExact,
-  formatShortDate,
+  groupByDate,
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
 
@@ -126,6 +125,7 @@ export function FinancesView({
 
   const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
   const [txOpen, setTxOpen] = useState(false);
+  const [showAllTx, setShowAllTx] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
 
@@ -162,6 +162,8 @@ export function FinancesView({
     if (txFilter === "work") return tx.source === "work_session" || tx.source === "work_expense";
     return true;
   });
+  const txGroups = groupByDate(filteredTxs, (tx) => tx.txDate);
+  const visibleTxGroups = showAllTx ? txGroups : txGroups.slice(0, 5);
 
   async function handleTxSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -226,24 +228,6 @@ export function FinancesView({
             <Plus className="size-4" />
             Add Transaction
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setBudgetOpen(true)}
-            className="gap-1.5"
-          >
-            <Target className="size-4" />
-            Set Budget
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setGoalOpen(true)}
-            className="gap-1.5"
-          >
-            <PiggyBank className="size-4" />
-            Add Wealth Goal
-          </Button>
         </div>
       </div>
 
@@ -291,6 +275,169 @@ export function FinancesView({
           </CardContent>
         </Card>
       </div>
+
+      {/* Unified Ledger */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Wallet className="size-4 text-emerald-600 dark:text-emerald-400" />
+            Transactions Ledger
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["all", "All"],
+                ["income", "Income"],
+                ["expense", "Expenses"],
+                ["work", "From Work"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={txFilter === key ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTxFilter(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredTxs.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No transactions match this filter yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {visibleTxGroups.map((group) => (
+                <div key={group.date}>
+                  <p className="pb-1 text-xs font-medium text-muted-foreground">
+                    {dayHeading(group.date, today)}
+                  </p>
+                  <div className="divide-y">
+                    {group.items.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                        tx.type === "income"
+                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {tx.type === "income" ? (
+                        <ArrowDownLeft className="size-4" />
+                      ) : (
+                        <ArrowUpRight className="size-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-medium">
+                          {tx.description || tx.category}
+                        </p>
+                        {(tx.source === "work_session" ||
+                          tx.source === "work_expense") && (
+                          <Badge
+                            variant="outline"
+                            className="border-indigo-500/30 text-[10px] text-indigo-600 dark:text-indigo-400"
+                          >
+                            From Work
+                          </Badge>
+                        )}
+                        {tx.reimbursedAt && tx.source === "work_expense" && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Reimbursed
+                          </Badge>
+                        )}
+                        {tx.type === "income" &&
+                          tx.source === "personal" &&
+                          tx.countsTowardOwed &&
+                          !tx.reimbursedAt && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Owed
+                            </Badge>
+                          )}
+                        {tx.type === "income" &&
+                          tx.source === "personal" &&
+                          tx.countsTowardOwed &&
+                          tx.reimbursedAt && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Paid
+                            </Badge>
+                          )}
+                        {tx.taxDeductible && !tx.reimbursedAt && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Tax Deductible
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {tx.category}
+                        {tx.type === "income" && tx.source === "personal" && !tx.reimbursedAt && (
+                          <>
+                            {" • "}
+                            <button
+                              type="button"
+                              className="underline-offset-2 hover:underline"
+                              disabled={busy}
+                              onClick={() =>
+                                void onSetIncomeOwed(tx.id, !tx.countsTowardOwed)
+                              }
+                            >
+                              {tx.countsTowardOwed
+                                ? "Remove from what I'm owed"
+                                : "Add to what I'm owed"}
+                            </button>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-sm font-semibold tabular-nums ${
+                        tx.type === "income"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : ""
+                      }`}
+                    >
+                      {tx.type === "income" ? "+" : "-"}
+                      {formatCurrencyExact(tx.amount, currency)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => onDeleteTransaction(tx.id)}
+                      aria-label="Delete transaction"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {txGroups.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTx((open) => !open)}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    {showAllTx ? "Show fewer days" : `Show all ${txGroups.length} days`}
+                  </button>
+                )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Wealth KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -591,151 +738,6 @@ export function FinancesView({
           </CardContent>
         </Card>
       </div>
-
-      {/* Unified Ledger */}
-      <Card>
-        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Wallet className="size-4 text-emerald-600 dark:text-emerald-400" />
-            Transactions Ledger
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["all", "All"],
-                ["income", "Income"],
-                ["expense", "Expenses"],
-                ["work", "From Work"],
-              ] as const
-            ).map(([key, label]) => (
-              <Button
-                key={key}
-                size="sm"
-                variant={txFilter === key ? "default" : "outline"}
-                className="h-7 px-2.5 text-xs"
-                onClick={() => setTxFilter(key)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        </CardHeader>
-        <CardContent>
-          {filteredTxs.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              No transactions match this filter yet.
-            </div>
-          ) : (
-            <div className="divide-y">
-              {filteredTxs.slice(0, 25).map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
-                        tx.type === "income"
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                      }`}
-                    >
-                      {tx.type === "income" ? (
-                        <ArrowDownLeft className="size-4" />
-                      ) : (
-                        <ArrowUpRight className="size-4" />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-sm font-medium">
-                          {tx.description || tx.category}
-                        </p>
-                        {(tx.source === "work_session" ||
-                          tx.source === "work_expense") && (
-                          <Badge
-                            variant="outline"
-                            className="border-indigo-500/30 text-[10px] text-indigo-600 dark:text-indigo-400"
-                          >
-                            From Work
-                          </Badge>
-                        )}
-                        {tx.reimbursedAt && tx.source === "work_expense" && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Reimbursed
-                          </Badge>
-                        )}
-                        {tx.type === "income" &&
-                          tx.source === "personal" &&
-                          tx.countsTowardOwed &&
-                          !tx.reimbursedAt && (
-                            <Badge variant="secondary" className="text-[10px]">
-                              Owed
-                            </Badge>
-                          )}
-                        {tx.type === "income" &&
-                          tx.source === "personal" &&
-                          tx.countsTowardOwed &&
-                          tx.reimbursedAt && (
-                            <Badge variant="secondary" className="text-[10px]">
-                              Paid
-                            </Badge>
-                          )}
-                        {tx.taxDeductible && !tx.reimbursedAt && (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Tax Deductible
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {tx.category} • {formatShortDate(tx.txDate)}
-                        {tx.type === "income" && tx.source === "personal" && !tx.reimbursedAt && (
-                          <>
-                            {" • "}
-                            <button
-                              type="button"
-                              className="underline-offset-2 hover:underline"
-                              disabled={busy}
-                              onClick={() =>
-                                void onSetIncomeOwed(tx.id, !tx.countsTowardOwed)
-                              }
-                            >
-                              {tx.countsTowardOwed
-                                ? "Remove from what I'm owed"
-                                : "Add to what I'm owed"}
-                            </button>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`text-sm font-semibold tabular-nums ${
-                        tx.type === "income"
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : ""
-                      }`}
-                    >
-                      {tx.type === "income" ? "+" : "-"}
-                      {formatCurrencyExact(tx.amount, currency)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-muted-foreground hover:text-destructive"
-                      onClick={() => onDeleteTransaction(tx.id)}
-                      aria-label="Delete transaction"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Add Transaction Dialog */}
       <Dialog open={txOpen} onOpenChange={setTxOpen}>

@@ -7,10 +7,8 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
-  Dumbbell,
   HeartPulse,
   LayoutGrid,
-  ListTodo,
   LogOut,
   Moon,
   RefreshCw,
@@ -45,8 +43,10 @@ import { SignInScreen } from "./sign-in-screen";
 import { type NewTodoPayload, TodosView } from "./todos-view";
 import { WorkView } from "./work-view";
 
+type NavId = "overview" | "work" | "finances" | "body";
+
 const NAV_ITEMS: {
-  id: HubSection;
+  id: NavId;
   label: string;
   shortLabel: string;
   icon: typeof LayoutGrid;
@@ -54,17 +54,10 @@ const NAV_ITEMS: {
 }[] = [
   {
     id: "overview",
-    label: "Overview",
-    shortLabel: "Home",
+    label: "Today",
+    shortLabel: "Today",
     icon: LayoutGrid,
     activeClass: "text-foreground",
-  },
-  {
-    id: "todos",
-    label: "To-Do",
-    shortLabel: "To-Do",
-    icon: ListTodo,
-    activeClass: "text-sky-600 dark:text-sky-400",
   },
   {
     id: "work",
@@ -81,20 +74,19 @@ const NAV_ITEMS: {
     activeClass: "text-emerald-600 dark:text-emerald-400",
   },
   {
-    id: "gym",
-    label: "Gym Progress",
-    shortLabel: "Gym",
-    icon: Dumbbell,
-    activeClass: "text-amber-600 dark:text-amber-400",
-  },
-  {
-    id: "health",
-    label: "Physical Health",
-    shortLabel: "Health",
+    id: "body",
+    label: "Body",
+    shortLabel: "Body",
     icon: HeartPulse,
     activeClass: "text-teal-600 dark:text-teal-400",
   },
 ];
+
+function navIsActive(id: NavId, tab: HubSection): boolean {
+  if (id === "body") return tab === "gym" || tab === "health";
+  if (id === "overview") return tab === "overview" || tab === "todos";
+  return tab === id;
+}
 
 async function describeFailure(res: Response): Promise<{ mode: string | null; message: string }> {
   const body = (await res.json().catch(() => null)) as { error?: string; mode?: string } | null;
@@ -694,12 +686,20 @@ export function LifeHubApp() {
           <nav className="flex-1 space-y-1 p-3">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = navIsActive(item.id, activeTab);
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() =>
+                    setActiveTab(
+                      item.id === "body"
+                        ? activeTab === "gym" || activeTab === "health"
+                          ? activeTab
+                          : "gym"
+                        : item.id,
+                    )
+                  }
                   className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                     isActive
                       ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-2xs"
@@ -795,7 +795,11 @@ export function LifeHubApp() {
                 <Sparkles className="size-3.5" />
               </div>
               <span className="truncate text-sm font-semibold">
-                {NAV_ITEMS.find((n) => n.id === activeTab)?.label ?? "Life Hub"}
+                {activeTab === "todos"
+                  ? "To-Do"
+                  : activeTab === "gym" || activeTab === "health"
+                    ? "Body"
+                    : (NAV_ITEMS.find((n) => n.id === activeTab)?.label ?? "Life Hub")}
               </span>
             </div>
 
@@ -987,33 +991,64 @@ export function LifeHubApp() {
               />
             )}
 
-            {activeTab === "gym" && (
-              <GymView
-                snapshot={snapshot}
-                analytics={analytics}
-                busy={busy}
-                initialRoutineToStart={routineToStart}
-                onClearInitialRoutine={() => setRoutineToStart(null)}
-                onSaveRoutine={handleSaveRoutine}
-                onDeleteRoutine={handleDeleteRoutine}
-                onLogWorkout={handleLogWorkout}
-                onDeleteWorkout={handleDeleteWorkout}
-              />
-            )}
-
-            {activeTab === "health" && (
-              <HealthView
-                snapshot={snapshot}
-                analytics={analytics}
-                busy={busy}
-                onLogMetric={handleLogMetric}
-                onAddMeal={handleAddMeal}
-                onDeleteMeal={handleDeleteMeal}
-                onLookupBarcode={handleLookupBarcode}
-                onAddSupplement={handleAddSupplement}
-                onToggleSupplement={handleToggleSupplement}
-                onDeleteSupplement={handleDeleteSupplement}
-              />
+            {(activeTab === "gym" || activeTab === "health") && (
+              <div className="space-y-4">
+                <div className="inline-flex rounded-lg border p-0.5" role="tablist" aria-label="Body">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "gym"}
+                    onClick={() => setActiveTab("gym")}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                      activeTab === "gym"
+                        ? "bg-amber-600 text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Gym
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "health"}
+                    onClick={() => setActiveTab("health")}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                      activeTab === "health"
+                        ? "bg-teal-600 text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Health
+                  </button>
+                </div>
+                {activeTab === "gym" && (
+                  <GymView
+                    snapshot={snapshot}
+                    analytics={analytics}
+                    busy={busy}
+                    initialRoutineToStart={routineToStart}
+                    onClearInitialRoutine={() => setRoutineToStart(null)}
+                    onSaveRoutine={handleSaveRoutine}
+                    onDeleteRoutine={handleDeleteRoutine}
+                    onLogWorkout={handleLogWorkout}
+                    onDeleteWorkout={handleDeleteWorkout}
+                  />
+                )}
+                {activeTab === "health" && (
+                  <HealthView
+                    snapshot={snapshot}
+                    analytics={analytics}
+                    busy={busy}
+                    onLogMetric={handleLogMetric}
+                    onAddMeal={handleAddMeal}
+                    onDeleteMeal={handleDeleteMeal}
+                    onLookupBarcode={handleLookupBarcode}
+                    onAddSupplement={handleAddSupplement}
+                    onToggleSupplement={handleToggleSupplement}
+                    onDeleteSupplement={handleDeleteSupplement}
+                  />
+                )}
+              </div>
             )}
 
             {!snapshot.hasSampleData &&
@@ -1042,15 +1077,23 @@ export function LifeHubApp() {
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 backdrop-blur-lg lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6">
+        <div className="mx-auto grid max-w-lg grid-cols-4">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive = navIsActive(item.id, activeTab);
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() =>
+                  setActiveTab(
+                    item.id === "body"
+                      ? activeTab === "gym" || activeTab === "health"
+                        ? activeTab
+                        : "gym"
+                      : item.id,
+                  )
+                }
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors active:scale-95 ${
                   isActive ? item.activeClass : "text-muted-foreground"
                 }`}

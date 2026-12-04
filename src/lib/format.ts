@@ -63,6 +63,30 @@ export function formatShortDate(isoDate: string): string {
   return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+export function dayHeading(isoDate: string, today: string): string {
+  if (isoDate === today) return "Today";
+  const [y, m, d] = today.split("-").map(Number);
+  if (!y || !m || !d) return formatShortDate(isoDate);
+  const yesterday = new Date(y, m - 1, d);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (isoDate === toISODate(yesterday)) return "Yesterday";
+  return formatShortDate(isoDate);
+}
+
+export function groupByDate<T>(
+  items: T[],
+  dateOf: (item: T) => string,
+): { date: string; items: T[] }[] {
+  const groups: { date: string; items: T[] }[] = [];
+  for (const item of items) {
+    const date = dateOf(item);
+    const last = groups[groups.length - 1];
+    if (last && last.date === date) last.items.push(item);
+    else groups.push({ date, items: [item] });
+  }
+  return groups;
+}
+
 export function daysAgoISO(daysAgo: number, baseDate: Date = new Date()): string {
   const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
   d.setDate(d.getDate() - daysAgo);

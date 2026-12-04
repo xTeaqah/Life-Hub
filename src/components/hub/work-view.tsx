@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  ArrowUpRight,
   Briefcase,
   Plus,
   Receipt,
@@ -17,7 +16,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -34,10 +32,12 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import type { HubAnalytics } from "@/lib/analytics";
 import {
+  dayHeading,
   formatCurrency,
   formatCurrencyExact,
   formatDuration,
   formatShortDate,
+  groupByDate,
 } from "@/lib/format";
 import { OwedCard } from "@/components/hub/owed-card";
 import { TimeClock } from "@/components/hub/time-clock";
@@ -98,6 +98,7 @@ export function WorkView({
 
   // Manual Shift modal
   const [manualOpen, setManualOpen] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
   const [manualForm, setManualForm] = useState({
     client: snapshot.workSessions[0]?.client || "Client Work",
     project: "",
@@ -117,6 +118,7 @@ export function WorkView({
   });
 
   const completedSessions = snapshot.workSessions.filter((s) => s.clockOut !== null);
+  const sessionGroups = groupByDate(completedSessions, (session) => session.clockIn.slice(0, 10));
   const workExpenses = snapshot.transactions.filter((t) => t.source === "work_expense");
 
   const weekGoalPct = Math.min(
@@ -169,35 +171,15 @@ export function WorkView({
             Clock in &amp; out, track billable profit, and auto-feed earnings into Finances.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setManualOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="size-4" />
-            Log Past Shift
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setExpenseOpen(true)}
-            className="gap-1.5"
-          >
-            <Receipt className="size-4" />
-            Work Expense
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onGoToFinances}
-            className="gap-1 text-emerald-600 dark:text-emerald-400"
-          >
-            View in Finances
-            <ArrowUpRight className="size-4" />
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setManualOpen(true)}
+          className="gap-1.5"
+        >
+          <Plus className="size-4" />
+          Log past shift
+        </Button>
       </div>
 
       <TimeClock
@@ -220,6 +202,150 @@ export function WorkView({
         onMarkPaid={onMarkPaid}
         onUndoPayment={onUndoPayment}
       />
+
+      {/* Shift Log + Work Expenses */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-8">
+          <CardHeader className="pb-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Briefcase className="size-4 text-indigo-600 dark:text-indigo-400" />
+                Shifts
+              </CardTitle>
+              <button
+                type="button"
+                onClick={onGoToFinances}
+                className="mt-1 text-xs text-emerald-600 hover:underline dark:text-emerald-400"
+              >
+                Open in Finances
+              </button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {completedSessions.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No work shifts recorded yet. Clock in above or log a past shift.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {(showAllSessions ? sessionGroups : sessionGroups.slice(0, 4)).map((group) => (
+                  <div key={group.date}>
+                    <p className="pb-1 text-xs font-medium text-muted-foreground">
+                      {dayHeading(group.date, today)}
+                    </p>
+                    <div className="divide-y">
+                      {group.items.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium">{s.client}</span>
+                              {s.project && (
+                                <span className="text-xs text-muted-foreground">• {s.project}</span>
+                              )}
+                            </div>
+                            {s.notes && (
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground">{s.notes}</p>
+                            )}
+                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                              {formatDuration(s.durationMinutes)} @{" "}
+                              {formatCurrency(s.hourlyRate, currency)}/hr
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
+                              +{formatCurrencyExact(s.earnings, currency)}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => onDeleteSession(s.id)}
+                              aria-label="Delete work session"
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {sessionGroups.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSessions((open) => !open)}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    {showAllSessions ? "Show fewer days" : `Show all ${sessionGroups.length} days`}
+                  </button>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-4">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Receipt className="size-4 text-amber-600 dark:text-amber-400" />
+              Work Expenses
+            </CardTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => setExpenseOpen(true)}
+            >
+              + Add
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {workExpenses.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No business expenses logged yet. Expenses logged here are automatically
+                marked tax-deductible and added to Finances.
+              </p>
+            ) : (
+              <div className="divide-y">
+                {workExpenses.slice(0, 10).map((e) => (
+                  <div
+                    key={e.id}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">
+                        {e.description || e.category}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {e.category} • {formatShortDate(e.txDate)}
+                        {e.reimbursedAt ? " • Reimbursed" : " • Owed back to you"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums">
+                        -{formatCurrencyExact(e.amount, currency)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-muted-foreground hover:text-destructive"
+                        onClick={() => onDeleteTransaction(e.id)}
+                        aria-label="Delete work expense"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -379,133 +505,6 @@ export function WorkView({
                   </div>
                 );
               })
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Shift Log + Work Expenses */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-8">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Briefcase className="size-4 text-indigo-600 dark:text-indigo-400" />
-              Recent Work Sessions
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {completedSessions.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                No work shifts recorded yet. Clock in above or log a past shift.
-              </div>
-            ) : (
-              <div className="divide-y">
-                {completedSessions.slice(0, 12).map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">{s.client}</span>
-                        {s.project && (
-                          <span className="text-xs text-muted-foreground">
-                            • {s.project}
-                          </span>
-                        )}
-                        <Badge
-                          variant="secondary"
-                          className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
-                        >
-                          Synced to Finances
-                        </Badge>
-                      </div>
-                      {s.notes && (
-                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {s.notes}
-                        </p>
-                      )}
-                      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {formatShortDate(s.clockIn.slice(0, 10))} •{" "}
-                        {formatDuration(s.durationMinutes)} @{" "}
-                        {formatCurrency(s.hourlyRate, currency)}/hr
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
-                        +{formatCurrencyExact(s.earnings, currency)}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => onDeleteSession(s.id)}
-                        aria-label="Delete work session"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-4">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Receipt className="size-4 text-amber-600 dark:text-amber-400" />
-              Work Expenses
-            </CardTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={() => setExpenseOpen(true)}
-            >
-              + Add
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {workExpenses.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No business expenses logged yet. Expenses logged here are automatically
-                marked tax-deductible and added to Finances.
-              </p>
-            ) : (
-              <div className="divide-y">
-                {workExpenses.slice(0, 10).map((e) => (
-                  <div
-                    key={e.id}
-                    className="flex items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {e.description || e.category}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {e.category} • {formatShortDate(e.txDate)}
-                        {e.reimbursedAt ? " • Reimbursed" : " • Owed back to you"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold tabular-nums">
-                        -{formatCurrencyExact(e.amount, currency)}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 text-muted-foreground hover:text-destructive"
-                        onClick={() => onDeleteTransaction(e.id)}
-                        aria-label="Delete work expense"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
             )}
           </CardContent>
         </Card>

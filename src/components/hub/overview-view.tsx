@@ -79,7 +79,6 @@ export function OverviewView({
   const dueTodos = sortOpenTodos(
     snapshot.todos.filter((t) => !t.completedAt && t.dueDate !== null && t.dueDate <= today),
   );
-  const openTodoCount = snapshot.todos.filter((t) => !t.completedAt).length;
 
   const greeting = getGreeting();
   const displayName = settings.displayName || snapshot.viewer.name || "there";
@@ -178,7 +177,7 @@ export function OverviewView({
             className="h-7 gap-1 text-xs text-muted-foreground"
             onClick={() => onNavigate("todos")}
           >
-            {openTodoCount} open
+            All tasks
             <ArrowRight className="size-3.5" />
           </Button>
         </CardHeader>
