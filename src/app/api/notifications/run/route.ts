@@ -4,7 +4,7 @@ import { runReminders } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
 
-const kindSchema = z.enum(["tasks", "tablets", "shift"]);
+const kindSchema = z.enum(["tasks", "tablets", "shift", "owed"]);
 
 function authorised(request: Request, secret: string): boolean {
   const header = request.headers.get("authorization") ?? "";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   const kind = kindSchema.safeParse(new URL(request.url).searchParams.get("kind"));
   if (!kind.success) {
-    return Response.json({ error: "kind must be tasks, tablets or shift" }, { status: 400 });
+    return Response.json({ error: "kind must be tasks, tablets, shift or owed" }, { status: 400 });
   }
 
   const result = await runReminders(kind.data);

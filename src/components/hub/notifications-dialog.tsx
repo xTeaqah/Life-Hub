@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Bell, BellOff, BellRing, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReminderSettingsPanel } from "@/components/hub/reminder-settings-panel";
 import {
   Dialog,
   DialogContent,
@@ -84,11 +85,11 @@ export function NotificationsDialog({ trigger }: NotificationsDialogProps) {
       )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Notifications</DialogTitle>
             <DialogDescription>
-              Get reminders for due tasks, tablets you have not taken, and shifts left running.
+              Choose what to be reminded about and when. Tapping a reminder opens the right screen.
             </DialogDescription>
           </DialogHeader>
 
@@ -156,6 +157,7 @@ export function NotificationsDialog({ trigger }: NotificationsDialogProps) {
                     <BellOff className="size-4" /> Turn off
                   </Button>
                 </div>
+                <ReminderSettingsPanel />
               </div>
             )}
 

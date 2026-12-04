@@ -36,6 +36,7 @@ import type { HubSnapshot, RoutineExercise, UserSettings, WorkoutRoutine } from 
 import { FinancesView } from "./finances-view";
 import { GymView } from "./gym-view";
 import { HealthView } from "./health-view";
+import { sectionFromUrl } from "@/lib/deep-link";
 import { type HubSection, OverviewView } from "./overview-view";
 import { NotificationsDialog } from "./notifications-dialog";
 import { SettingsDialog } from "./settings-dialog";
@@ -137,6 +138,27 @@ export function LifeHubApp() {
       setIsStandalone(standalone);
     });
     return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  // A notification link opens the section it is about, whether the app was closed or open.
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      const section = sectionFromUrl(window.location.href);
+      if (!section) return;
+      setActiveTab(section);
+      window.history.replaceState(null, "", window.location.pathname);
+    });
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type !== "open-url" || typeof data.url !== "string") return;
+      const section = sectionFromUrl(data.url);
+      if (section) setActiveTab(section);
+    };
+    navigator.serviceWorker?.addEventListener("message", onMessage);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      navigator.serviceWorker?.removeEventListener("message", onMessage);
+    };
   }, []);
 
   function toggleTheme() {

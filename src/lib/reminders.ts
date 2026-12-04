@@ -1,16 +1,92 @@
 import { sql } from "./db";
-import { toISODate } from "./format";
+import { formatCurrencyExact } from "./format";
 import { type PushPayload, sendPushToOwner } from "./push";
+import {
+  dueSlots,
+  isQuietTime,
+  isSnoozed,
+  localTime,
+  type ReminderKind,
+  type ReminderSettings,
+  shiftNudgeStep,
+} from "./reminder-schedule";
+import { loadReminderSettings } from "./reminder-settings";
+import type { CurrencyCode } from "./types";
 
-export type ReminderKind = "tasks" | "tablets" | "shift";
+export type { ReminderKind } from "./reminder-schedule";
 
-const LONG_SHIFT_HOURS = 10;
+const PAGE_FOR: Record<ReminderKind, string> = {
+  tasks: "/?tab=todos",
+  tablets: "/?tab=health",
+  shift: "/?tab=work",
+  owed: "/?tab=work",
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function buildOwedReminder(ownerSub: string, now: Date): Promise<PushPayload | null> {
+  const [row] = await sql<{
+    shifts: string;
+    earnings: string;
+    expenses: string;
+    extra: string;
+    last_paid: string | null;
+    currency: string | null;
+  }>(
+    `select
+       (select count(*) from work_sessions
+         where owner_sub = $1 and clock_out is not null and paid_at is null) as shifts,
+       (select coalesce(sum(earnings), 0) from work_sessions
+         where owner_sub = $1 and clock_out is not null and paid_at is null) as earnings,
+       (select coalesce(sum(amount), 0) from finance_transactions
+         where owner_sub = $1 and source = 'work_expense' and type = 'expense'
+           and reimbursed_at is null) as expenses,
+       (select coalesce(sum(amount), 0) from finance_transactions
+         where owner_sub = $1 and type = 'income' and source <> 'work_session'
+           and counts_toward_owed = true and reimbursed_at is null) as extra,
+       (select max(paid_at) from work_sessions where owner_sub = $1) as last_paid,
+       (select currency from user_settings where owner_sub = $1) as currency`,
+    [ownerSub],
+  );
+  if (!row) return null;
+
+  const cents = (value: string) => Math.round(Number(value) * 100);
+  const total = (cents(row.earnings) + cents(row.expenses) + cents(row.extra)) / 100;
+  if (total <= 0) return null;
+
+  const currency = (row.currency === "USD" || row.currency === "EUR" ? row.currency : "GBP") as CurrencyCode;
+  const money = (amount: number) => formatCurrencyExact(amount, currency);
+  const shifts = Number(row.shifts);
+  const parts = [
+    shifts > 0 ? `${shifts} shift${shifts === 1 ? "" : "s"} (${money(cents(row.earnings) / 100)})` : null,
+    cents(row.expenses) > 0 ? `${money(cents(row.expenses) / 100)} expenses` : null,
+    cents(row.extra) > 0 ? `${money(cents(row.extra) / 100)} extra pay` : null,
+  ].filter(Boolean);
+  const lastPaid = row.last_paid
+    ? Math.floor((now.getTime() - new Date(String(row.last_paid)).getTime()) / DAY_MS)
+    : null;
+  const since =
+    lastPaid === null
+      ? ""
+      : lastPaid <= 0
+        ? " Last paid today."
+        : ` Last paid ${lastPaid} day${lastPaid === 1 ? "" : "s"} ago.`;
+
+  return {
+    title: `${money(total)} waiting to be paid`,
+    body: `${parts.join(", ")}.${since}`,
+    tag: "owed",
+  };
+}
 
 async function buildReminder(
-  kind: ReminderKind,
+  kind: Exclude<ReminderKind, "shift">,
   ownerSub: string,
   today: string,
+  now: Date,
 ): Promise<PushPayload | null> {
+  if (kind === "owed") return buildOwedReminder(ownerSub, now);
+
   if (kind === "tasks") {
     const rows = await sql<{ title: string; due_date: string }>(
       `select title, to_char(due_date, 'YYYY-MM-DD') as due_date
@@ -29,56 +105,172 @@ async function buildReminder(
     };
   }
 
-  if (kind === "tablets") {
-    const rows = await sql<{ name: string }>(
-      `select s.name from supplements s
-       where s.owner_sub = $1 and s.active = true
-         and not exists (
-           select 1 from supplement_logs l
-           where l.supplement_id = s.id and l.log_date = $2::date and l.taken = true
-         )
-       order by s.created_at asc`,
-      [ownerSub, today],
-    );
-    if (rows.length === 0) return null;
-    return {
-      title: rows.length === 1 ? "1 tablet still to take" : `${rows.length} tablets still to take`,
-      body: rows.slice(0, 4).map((r) => r.name).join(", "),
-      tag: "tablets",
-    };
-  }
-
-  const rows = await sql<{ clock_in: string }>(
-    "select clock_in from work_sessions where owner_sub = $1 and clock_out is null",
-    [ownerSub],
+  const rows = await sql<{ name: string }>(
+    `select s.name from supplements s
+     where s.owner_sub = $1 and s.active = true
+       and not exists (
+         select 1 from supplement_logs l
+         where l.supplement_id = s.id and l.log_date = $2::date and l.taken = true
+       )
+     order by s.created_at asc`,
+    [ownerSub, today],
   );
   if (rows.length === 0) return null;
-  const minutes = Math.floor((Date.now() - new Date(String(rows[0].clock_in)).getTime()) / 60000);
-  if (minutes < LONG_SHIFT_HOURS * 60) return null;
   return {
-    title: "Still clocked in",
-    body: `Your shift has been running for ${Math.floor(minutes / 60)}h ${minutes % 60}m. Remember to clock out.`,
-    tag: "shift",
+    title: rows.length === 1 ? "1 tablet still to take" : `${rows.length} tablets still to take`,
+    body: rows.slice(0, 4).map((r) => r.name).join(", "),
+    tag: "tablets",
   };
 }
 
-export async function runReminders(
+/** Records that a reminder is going out. Returns false if it already went out. */
+async function claim(
+  ownerSub: string,
   kind: ReminderKind,
-  localDate?: string,
-): Promise<{ owners: number; notified: number; sent: number }> {
-  const owners = await sql<{ owner_sub: string }>(
-    "select distinct owner_sub from push_subscriptions",
+  slot: string,
+  localDate: string,
+  payload: PushPayload,
+): Promise<string | null> {
+  const rows = await sql<{ id: string }>(
+    `insert into reminder_log (owner_sub, kind, slot, local_date, title, body)
+     values ($1, $2, $3, $4::date, $5, $6)
+     on conflict (owner_sub, kind, local_date, slot) do nothing
+     returning id`,
+    [ownerSub, kind, slot, localDate, payload.title, payload.body],
   );
-  const today = localDate ?? toISODate(new Date());
+  const id = rows[0]?.id ?? null;
+  if (id) {
+    await sql(`delete from reminder_log where owner_sub = $1 and sent_at < now() - interval '60 days'`, [
+      ownerSub,
+    ]);
+  }
+  return id;
+}
 
+async function deliver(
+  ownerSub: string,
+  kind: ReminderKind,
+  slot: string,
+  localDate: string,
+  payload: PushPayload | null,
+): Promise<number> {
+  if (!payload) return 0;
+  const id = await claim(ownerSub, kind, slot, localDate, payload);
+  if (!id) return 0;
+  const result = await sendPushToOwner(ownerSub, { ...payload, url: PAGE_FOR[kind] });
+  await sql("update reminder_log set delivered = $2 where id = $1", [id, result.sent]);
+  return result.sent;
+}
+
+function canNotify(settings: ReminderSettings, at: Date, minutes: number): boolean {
+  return !isSnoozed(settings, at) && !isQuietTime(settings, minutes);
+}
+
+async function pushOwners(): Promise<string[]> {
+  const rows = await sql<{ owner_sub: string }>("select distinct owner_sub from push_subscriptions");
+  return rows.map((row) => row.owner_sub);
+}
+
+export interface ReminderRun {
+  owners: number;
+  notified: number;
+  sent: number;
+}
+
+/** Sends whatever each person's own schedule says is due at this moment. */
+export async function runDueReminders(at: Date = new Date()): Promise<ReminderRun> {
+  const owners = await pushOwners();
   let notified = 0;
   let sent = 0;
-  for (const { owner_sub } of owners) {
-    const reminder = await buildReminder(kind, owner_sub, today);
-    if (!reminder) continue;
-    const result = await sendPushToOwner(owner_sub, { ...reminder, url: "/" });
-    if (result.sent > 0) notified += 1;
-    sent += result.sent;
+
+  for (const ownerSub of owners) {
+    const settings = await loadReminderSettings(ownerSub);
+    const local = localTime(settings.timeZone, at);
+    if (!canNotify(settings, at, local.minutes)) continue;
+
+    for (const { kind, slot } of dueSlots(settings, local)) {
+      if (kind === "shift") continue;
+      const payload = await buildReminder(kind, ownerSub, local.date, at);
+      const count = await deliver(ownerSub, kind, slot, local.date, payload);
+      if (count > 0) notified += 1;
+      sent += count;
+    }
+
+    if (settings.shiftEnabled) {
+      const [open] = await sql<{ id: string; clock_in: string }>(
+        `select id, clock_in from work_sessions
+         where owner_sub = $1 and clock_out is null order by clock_in asc limit 1`,
+        [ownerSub],
+      );
+      if (open) {
+        const clockIn = new Date(String(open.clock_in));
+        const minutes = Math.floor((at.getTime() - clockIn.getTime()) / 60000);
+        const step = shiftNudgeStep(minutes, settings.shiftAfterHours);
+        if (step) {
+          const payload: PushPayload = {
+            title: "Still clocked in",
+            body: `Your shift has been running for ${Math.floor(minutes / 60)}h ${minutes % 60}m. Remember to clock out.`,
+            tag: "shift",
+          };
+          const count = await deliver(
+            ownerSub,
+            "shift",
+            `shift:${open.id}:${step}`,
+            localTime(settings.timeZone, clockIn).date,
+            payload,
+          );
+          if (count > 0) notified += 1;
+          sent += count;
+        }
+      }
+    }
+  }
+  return { owners: owners.length, notified, sent };
+}
+
+const ENABLED_FLAG: Record<ReminderKind, keyof ReminderSettings> = {
+  tasks: "tasksEnabled",
+  tablets: "tabletsEnabled",
+  shift: "shiftEnabled",
+  owed: "owedEnabled",
+};
+
+/** Sends one kind of reminder now, for an outside scheduler. It still honours each person's switches. */
+export async function runReminders(kind: ReminderKind, at: Date = new Date()): Promise<ReminderRun> {
+  const owners = await pushOwners();
+  let notified = 0;
+  let sent = 0;
+
+  for (const ownerSub of owners) {
+    const settings = await loadReminderSettings(ownerSub);
+    const local = localTime(settings.timeZone, at);
+    if (!settings[ENABLED_FLAG[kind]] || !canNotify(settings, at, local.minutes)) continue;
+
+    let payload: PushPayload | null;
+    if (kind === "shift") {
+      const [open] = await sql<{ clock_in: string }>(
+        "select clock_in from work_sessions where owner_sub = $1 and clock_out is null limit 1",
+        [ownerSub],
+      );
+      const minutes = open
+        ? Math.floor((at.getTime() - new Date(String(open.clock_in)).getTime()) / 60000)
+        : 0;
+      payload =
+        open && shiftNudgeStep(minutes, settings.shiftAfterHours)
+          ? {
+              title: "Still clocked in",
+              body: `Your shift has been running for ${Math.floor(minutes / 60)}h ${minutes % 60}m. Remember to clock out.`,
+              tag: "shift",
+            }
+          : null;
+    } else {
+      payload = await buildReminder(kind, ownerSub, local.date, at);
+    }
+
+    const minuteOfDay = `${String(Math.floor(local.minutes / 60)).padStart(2, "0")}:${String(local.minutes % 60).padStart(2, "0")}`;
+    const count = await deliver(ownerSub, kind, `cron@${minuteOfDay}`, local.date, payload);
+    if (count > 0) notified += 1;
+    sent += count;
   }
   return { owners: owners.length, notified, sent };
 }

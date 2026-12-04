@@ -1,0 +1,182 @@
+import crypto from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "./db";
+import type { PushPayload } from "./push";
+import { runDueReminders } from "./reminders";
+import { saveReminderSettings } from "./reminder-settings";
+
+const sent: { ownerSub: string; payload: PushPayload }[] = [];
+
+vi.mock("./push", () => ({
+  sendPushToOwner: vi.fn(async (ownerSub: string, payload: PushPayload) => {
+    sent.push({ ownerSub, payload });
+    return { sent: 1, removed: 0, failed: 0 };
+  }),
+}));
+
+const MONDAY = "2026-12-07";
+const FRIDAY = "2026-12-04";
+
+async function newUser() {
+  const sub = `test-${crypto.randomUUID()}`;
+  await sql("insert into user_settings (owner_sub) values ($1)", [sub]);
+  await sql(
+    "insert into push_subscriptions (id, owner_sub, endpoint, p256dh, auth) values ($1, $2, $3, 'k', 'a')",
+    [crypto.randomUUID(), sub, `https://fcm.googleapis.com/${crypto.randomUUID()}`],
+  );
+  return sub;
+}
+
+const at = (date: string, time: string) => new Date(`${date}T${time}:00Z`);
+const sentTo = (sub: string) => sent.filter((s) => s.ownerSub === sub).map((s) => s.payload);
+
+beforeEach(() => {
+  sent.length = 0;
+});
+
+describe("money owed reminder", () => {
+  it("says how much is owed on the chosen day, once", async () => {
+    const sub = await newUser();
+    await sql(
+      `insert into work_sessions (id, owner_sub, clock_in, clock_out, duration_minutes, earnings)
+       values ($1, $2, '2026-12-03T09:00:00Z', '2026-12-03T13:00:00Z', 240, 100)`,
+      [crypto.randomUUID(), sub],
+    );
+    await sql(
+      `insert into finance_transactions (id, owner_sub, type, source, category, amount, tx_date)
+       values ($1, $2, 'expense', 'work_expense', 'Tools', 20, '2026-12-03')`,
+      [crypto.randomUUID(), sub],
+    );
+
+    await runDueReminders(at(FRIDAY, "17:00"));
+    await runDueReminders(at(FRIDAY, "17:03"));
+
+    const [reminder, ...rest] = sentTo(sub);
+    expect(rest).toEqual([]);
+    expect(reminder.title).toBe("£120.00 waiting to be paid");
+    expect(reminder.body).toBe("1 shift (£100.00), £20.00 expenses.");
+    expect(reminder.url).toBe("/?tab=work");
+  });
+
+  it("stays quiet when nothing is owed or it is not the chosen day", async () => {
+    const owedNothing = await newUser();
+    await runDueReminders(at(FRIDAY, "17:00"));
+    expect(sentTo(owedNothing)).toEqual([]);
+
+    const wrongDay = await newUser();
+    await sql(
+      `insert into work_sessions (id, owner_sub, clock_in, clock_out, duration_minutes, earnings)
+       values ($1, $2, '2026-12-03T09:00:00Z', '2026-12-03T13:00:00Z', 240, 100)`,
+      [crypto.randomUUID(), wrongDay],
+    );
+    await runDueReminders(at(MONDAY, "17:00"));
+    expect(sentTo(wrongDay)).toEqual([]);
+  });
+});
+
+describe("tasks and tablets", () => {
+  it("lists tasks that are due and opens the tasks page", async () => {
+    const sub = await newUser();
+    await sql(
+      `insert into todos (id, owner_sub, title, due_date) values ($1, $2, 'Call the bank', '2026-12-07')`,
+      [crypto.randomUUID(), sub],
+    );
+    await runDueReminders(at(MONDAY, "08:00"));
+    expect(sentTo(sub)).toMatchObject([{ title: "1 task due today", body: "Call the bank", url: "/?tab=todos" }]);
+  });
+
+  it("only mentions tablets that have not been taken", async () => {
+    const sub = await newUser();
+    const taken = crypto.randomUUID();
+    const waiting = crypto.randomUUID();
+    await sql(
+      `insert into supplements (id, owner_sub, name) values ($1, $3, 'Creatine'), ($2, $3, 'Vitamin D')`,
+      [taken, waiting, sub],
+    );
+    await sql(
+      `insert into supplement_logs (id, owner_sub, supplement_id, log_date, taken)
+       values ($1, $2, $3, $4::date, true)`,
+      [crypto.randomUUID(), sub, taken, MONDAY],
+    );
+    await runDueReminders(at(MONDAY, "09:00"));
+    expect(sentTo(sub)).toMatchObject([{ title: "1 tablet still to take", body: "Vitamin D", url: "/?tab=health" }]);
+  });
+
+  it("sends nothing once every tablet is taken", async () => {
+    const sub = await newUser();
+    const id = crypto.randomUUID();
+    await sql(`insert into supplements (id, owner_sub, name) values ($1, $2, 'Creatine')`, [id, sub]);
+    await sql(
+      `insert into supplement_logs (id, owner_sub, supplement_id, log_date, taken)
+       values ($1, $2, $3, $4::date, true)`,
+      [crypto.randomUUID(), sub, id, MONDAY],
+    );
+    await runDueReminders(at(MONDAY, "09:00"));
+    expect(sentTo(sub)).toEqual([]);
+  });
+});
+
+describe("the person's own settings", () => {
+  async function userWithDueTask() {
+    const sub = await newUser();
+    await sql(
+      `insert into todos (id, owner_sub, title, due_date) values ($1, $2, 'Pay rent', '2026-12-07')`,
+      [crypto.randomUUID(), sub],
+    );
+    return sub;
+  }
+
+  it("uses their reminder time and time zone", async () => {
+    const sub = await userWithDueTask();
+    await saveReminderSettings(sub, { tasksTime: "10:30", timeZone: "Europe/Paris" });
+    await runDueReminders(at(MONDAY, "08:30"));
+    expect(sentTo(sub)).toHaveLength(0);
+    await runDueReminders(at(MONDAY, "09:30"));
+    expect(sentTo(sub)).toHaveLength(1);
+  });
+
+  it("holds back reminders during quiet hours", async () => {
+    const sub = await userWithDueTask();
+    await saveReminderSettings(sub, { tasksTime: "23:00" });
+    await runDueReminders(at(MONDAY, "23:00"));
+    expect(sentTo(sub)).toEqual([]);
+  });
+
+  it("holds back everything while paused", async () => {
+    const sub = await userWithDueTask();
+    await saveReminderSettings(sub, { snoozedUntil: "2026-12-08T00:00:00.000Z" });
+    await runDueReminders(at(MONDAY, "08:00"));
+    expect(sentTo(sub)).toEqual([]);
+  });
+
+  it("respects a switched-off reminder", async () => {
+    const sub = await userWithDueTask();
+    await saveReminderSettings(sub, { tasksEnabled: false });
+    await runDueReminders(at(MONDAY, "08:00"));
+    expect(sentTo(sub)).toEqual([]);
+  });
+});
+
+describe("forgotten clock-out", () => {
+  it("nudges once, then once more two hours later, and no more", async () => {
+    const sub = await newUser();
+    await sql(
+      `insert into work_sessions (id, owner_sub, clock_in) values ($1, $2, '2026-12-07T06:00:00Z')`,
+      [crypto.randomUUID(), sub],
+    );
+
+    await runDueReminders(at(MONDAY, "15:59"));
+    expect(sentTo(sub)).toHaveLength(0);
+
+    await runDueReminders(at(MONDAY, "16:00"));
+    await runDueReminders(at(MONDAY, "16:30"));
+    await runDueReminders(at(MONDAY, "17:30"));
+    expect(sentTo(sub)).toHaveLength(1);
+    expect(sentTo(sub)[0]).toMatchObject({ title: "Still clocked in", url: "/?tab=work" });
+
+    await runDueReminders(at(MONDAY, "18:00"));
+    await runDueReminders(at(MONDAY, "19:00"));
+    await runDueReminders(at(MONDAY, "20:00"));
+    expect(sentTo(sub)).toHaveLength(2);
+  });
+});
