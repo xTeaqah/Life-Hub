@@ -17,6 +17,7 @@ import {
   type Slice,
   type Warning,
 } from "./portfolio";
+import { explainerEnabled } from "./explain";
 import { fetchRate, fetchRawQuote, quotesEnabled, toPounds } from "./quotes";
 import { assessReadiness, type ReadinessResult } from "./readiness";
 import { profileFor, riskScore, targetAllocation } from "./risk";
@@ -78,6 +79,7 @@ export interface InvestState {
   model: ModelPortfolio | null;
   watchlist: WatchItem[];
   lastPriceUpdate: string | null;
+  explainerEnabled: boolean;
 }
 
 interface ProfileRow {
@@ -473,5 +475,6 @@ export async function buildInvestState(ownerSub: string): Promise<InvestState> {
     model: profile ? modelPortfolio(profile.target) : null,
     watchlist,
     lastPriceUpdate,
+    explainerEnabled: explainerEnabled(),
   };
 }

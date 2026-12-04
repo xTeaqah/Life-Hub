@@ -10,6 +10,7 @@ import { PROFILE_BLURB } from "@/lib/invest/risk";
 import type { InvestState } from "@/lib/invest/store";
 import type { AccountType } from "@/lib/invest/types";
 import { ProjectionCard, RiskCard, ThisMonthCard } from "./analysis";
+import { ExplainerCard } from "./explainer";
 import { IdeasCard, ReadinessCard, TaxCard, WatchlistCard } from "./planning";
 import { PortfolioCard, type HoldingPatch, type HoldingPayload } from "./portfolio";
 import { RiskQuiz, type QuizValue } from "./quiz";
@@ -140,6 +141,8 @@ export function InvestPanel() {
           <p className="text-xs text-muted-foreground">Your target mix</p>
         </CardContent>
       </Card>
+
+      {state.explainerEnabled && <ExplainerCard hasHoldings={state.holdings.length > 0} />}
 
       <ReadinessCard state={state} />
 
