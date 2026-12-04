@@ -2,6 +2,7 @@ import { num, sql } from "./db";
 import { toISODate } from "./format";
 import { loadLifeInsights } from "./insights";
 import { applyDueBills, listBills } from "./recurring-bills";
+import { listRecurringTodos, materializeRecurringTodos } from "./recurring-todos";
 import { ensureUserInitialized } from "./seed";
 import type { AuthenticatedViewer } from "./auth";
 import type {
@@ -29,6 +30,7 @@ import type {
 export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubSnapshot> {
   await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
   await applyDueBills(viewer.ownerSub);
+  await materializeRecurringTodos(viewer.ownerSub);
   const life = await loadLifeInsights(viewer.ownerSub);
 
   const [
@@ -147,7 +149,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     ),
     sql<Record<string, unknown>>(
       `select id, title, to_char(due_date, 'YYYY-MM-DD') as due_date, priority, area,
-              completed_at, is_sample
+              completed_at, is_sample, recurring_id
        from todos
        where owner_sub = $1
        order by created_at desc
@@ -343,6 +345,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     area: String(r.area),
     completedAt: r.completed_at ? new Date(String(r.completed_at)).toISOString() : null,
     isSample: Boolean(r.is_sample),
+    recurringId: r.recurring_id ? String(r.recurring_id) : null,
   }));
 
   const balanceHistory: BalanceHistoryItem[] = balanceRows.map((r) => ({
@@ -387,6 +390,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     supplements,
     supplementLogs,
     todos,
+    recurringTodos: await listRecurringTodos(viewer.ownerSub),
     balanceHistory,
   };
 }

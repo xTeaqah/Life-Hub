@@ -642,7 +642,7 @@ export function LifeHubApp() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       },
-      "Task added",
+      payload.repeatDays ? "Repeating task added" : "Task added",
     );
   }
 
@@ -660,6 +660,22 @@ export function LifeHubApp() {
 
   async function handleDeleteTodo(id: string) {
     await mutate(`/api/todos/${id}`, { method: "DELETE" }, "Task deleted");
+  }
+
+  async function handleToggleSeries(id: string, enabled: boolean) {
+    await mutate(
+      `/api/todos/series/${id}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      },
+      enabled ? "Repeating task resumed" : "Repeating task paused",
+    );
+  }
+
+  async function handleStopSeries(id: string) {
+    await mutate(`/api/todos/series/${id}`, { method: "DELETE" }, "Repeating task stopped");
   }
 
   async function handleClearCompletedTodos() {
@@ -1021,6 +1037,8 @@ export function LifeHubApp() {
                 onToggleTodo={handleToggleTodo}
                 onDeleteTodo={handleDeleteTodo}
                 onClearCompleted={handleClearCompletedTodos}
+                onToggleSeries={handleToggleSeries}
+                onStopSeries={handleStopSeries}
               />
             )}
 

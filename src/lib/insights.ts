@@ -512,7 +512,7 @@ export async function loadInsightData(
          count(*) filter (where completed_at is not null and (completed_at at time zone $2)::date >= $4::date
                             and (completed_at at time zone $2)::date < $3::date) as last_week,
          count(*) filter (where completed_at is null and due_date < $5::date) as overdue,
-         count(*) filter (where completed_at is null) as open
+         count(*) filter (where completed_at is null and (due_date is null or due_date <= $5::date)) as open
        from todos where owner_sub = $1 and is_sample = false`,
       [ownerSub, timeZone, weekStart, lastWeekStart, today],
     ),

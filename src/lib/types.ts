@@ -189,6 +189,18 @@ export interface Todo {
   area: string;
   completedAt: string | null;
   isSample: boolean;
+  recurringId: string | null;
+}
+
+export interface RecurringTodo {
+  id: string;
+  title: string;
+  priority: TodoPriority;
+  area: string;
+  /** Numbered like Date.getDay(): 0 is Sunday. */
+  days: number[];
+  enabled: boolean;
+  startDate: string;
 }
 
 export interface BalanceHistoryItem {
@@ -219,5 +231,6 @@ export interface HubSnapshot {
   supplements: Supplement[];
   supplementLogs: SupplementLog[];
   todos: Todo[];
+  recurringTodos: RecurringTodo[];
   balanceHistory: BalanceHistoryItem[];
 }
