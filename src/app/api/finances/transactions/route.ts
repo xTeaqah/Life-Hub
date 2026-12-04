@@ -14,6 +14,7 @@ const txSchema = z.object({
   amount: z.number().positive().max(10_000_000),
   txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   taxDeductible: z.boolean().optional().default(false),
+  countsTowardOwed: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -29,11 +30,13 @@ export async function POST(request: Request) {
   const d = parsed.data;
   const effectiveTaxDeductible =
     d.source === "work_expense" ? true : Boolean(d.taxDeductible);
+  const countsTowardOwed = d.type === "income" && d.source === "personal" && d.countsTowardOwed;
 
   await sql(
     `insert into finance_transactions (
-      id, owner_sub, type, source, category, description, amount, tx_date, tax_deductible, is_sample
-    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, false)`,
+      id, owner_sub, type, source, category, description, amount, tx_date, tax_deductible,
+      counts_toward_owed, is_sample
+    ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false)`,
     [
       crypto.randomUUID(),
       viewer.ownerSub,
@@ -44,6 +47,7 @@ export async function POST(request: Request) {
       d.amount,
       d.txDate,
       effectiveTaxDeductible,
+      countsTowardOwed,
     ],
   );
 

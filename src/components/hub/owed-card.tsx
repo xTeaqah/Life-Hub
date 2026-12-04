@@ -25,7 +25,11 @@ interface OwedCardProps {
   today: string;
   hasActiveShift: boolean;
   busy: boolean;
-  onMarkPaid: (payment: { sessionIds: string[]; expenseIds: string[] }) => Promise<void>;
+  onMarkPaid: (payment: {
+    sessionIds: string[];
+    expenseIds: string[];
+    incomeIds: string[];
+  }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
 }
 
@@ -47,7 +51,11 @@ export function OwedCard({
   const visibleDays = showAll ? owed.days : owed.days.slice(0, VISIBLE_DAYS);
 
   async function handleConfirm() {
-    await onMarkPaid({ sessionIds: owed.sessionIds, expenseIds: owed.expenseIds });
+    await onMarkPaid({
+      sessionIds: owed.sessionIds,
+      expenseIds: owed.expenseIds,
+      incomeIds: owed.incomeIds,
+    });
     setConfirmOpen(false);
   }
 
@@ -80,6 +88,9 @@ export function OwedCard({
                     owed.expenseCount > 0
                       ? `${formatCurrencyExact(owed.expenses, currency)} expenses to claim back (${owed.expenseCount})`
                       : null,
+                    owed.extraCount > 0
+                      ? `${formatCurrencyExact(owed.extraPay, currency)} extra pay (${owed.extraCount})`
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(" + ")}
@@ -111,6 +122,9 @@ export function OwedCard({
                       day.shifts > 1 ? `${day.shifts} shifts` : null,
                       day.expenses > 0
                         ? `${formatCurrencyExact(day.expenses, currency)} expenses`
+                        : null,
+                      day.extraPay > 0
+                        ? `${formatCurrencyExact(day.extraPay, currency)} extra pay`
                         : null,
                     ]
                       .filter(Boolean)
@@ -166,9 +180,13 @@ export function OwedCard({
           <DialogHeader>
             <DialogTitle>Mark as paid?</DialogTitle>
             <DialogDescription>
-              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed. Any
-              work expenses in it ({formatCurrencyExact(owed.expenses, currency)}) count as paid
-              back, so they come off your spending in Finances. Nothing is added as income.
+              This clears {formatCurrencyExact(owed.total, currency)} from what you are owed.
+              {owed.expenses > 0
+                ? ` Work expenses in it (${formatCurrencyExact(owed.expenses, currency)}) count as paid back, so they come off your spending in Finances.`
+                : ""}
+              {owed.extraPay > 0
+                ? ` Extra pay (${formatCurrencyExact(owed.extraPay, currency)}) stays in Finances as income you've received.`
+                : " Nothing new is added as income."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

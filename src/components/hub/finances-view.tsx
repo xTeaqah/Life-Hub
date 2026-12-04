@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Banknote,
   Briefcase,
+  Landmark,
   PiggyBank,
   Plus,
   Target,
@@ -36,6 +38,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -44,6 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { HubAnalytics } from "@/lib/analytics";
+import { computeOwed } from "@/lib/payments";
 import {
   formatCurrency,
   formatCurrencyExact,
@@ -63,8 +67,11 @@ interface FinancesViewProps {
     amount: number;
     txDate: string;
     taxDeductible: boolean;
+    countsTowardOwed?: boolean;
   }) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
+  onSetIncomeOwed: (id: string, countsTowardOwed: boolean) => Promise<void>;
+  onSaveBalances: (payload: { bankBalance?: number; cashBalance?: number }) => Promise<void>;
   onSaveBudget: (payload: { category: string; monthlyLimit: number }) => Promise<void>;
   onDeleteBudget: (id: string) => Promise<void>;
   onAddGoal: (payload: {
@@ -92,6 +99,7 @@ const EXPENSE_CATEGORIES = [
 ];
 
 const INCOME_CATEGORIES = [
+  "Work pay",
   "Side Income",
   "Dividends & Interest",
   "Bonus / Retainer",
@@ -105,6 +113,8 @@ export function FinancesView({
   busy,
   onAddTransaction,
   onDeleteTransaction,
+  onSetIncomeOwed,
+  onSaveBalances,
   onSaveBudget,
   onDeleteBudget,
   onAddGoal,
@@ -125,6 +135,7 @@ export function FinancesView({
     description: "",
     amount: "",
     txDate: today,
+    countsTowardOwed: true,
   });
 
   const [budgetForm, setBudgetForm] = useState({
@@ -139,6 +150,11 @@ export function FinancesView({
     targetAmount: "10000",
     monthlyContribution: "500",
   });
+
+  const owed = useMemo(
+    () => computeOwed(snapshot.workSessions, snapshot.transactions),
+    [snapshot.workSessions, snapshot.transactions],
+  );
 
   const filteredTxs = snapshot.transactions.filter((tx) => {
     if (txFilter === "income") return tx.type === "income";
@@ -159,6 +175,7 @@ export function FinancesView({
       amount,
       txDate: txForm.txDate,
       taxDeductible: false,
+      countsTowardOwed: txForm.type === "income" && txForm.countsTowardOwed,
     });
     setTxForm({ ...txForm, description: "", amount: "" });
     setTxOpen(false);
@@ -228,6 +245,51 @@ export function FinancesView({
             Add Wealth Goal
           </Button>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <BalanceCard
+          key={`bank-${settings.bankBalance}`}
+          title="Amount in Bank"
+          icon={<Landmark className="size-4" />}
+          saved={settings.bankBalance}
+          currency={currency}
+          testId="bank-balance"
+          inputId="bank-balance-input"
+          busy={busy}
+          onSave={(amount) => onSaveBalances({ bankBalance: amount })}
+        />
+        <BalanceCard
+          key={`cash-${settings.cashBalance}`}
+          title="Amount in Cash"
+          icon={<Banknote className="size-4" />}
+          saved={settings.cashBalance}
+          currency={currency}
+          testId="cash-balance"
+          inputId="cash-balance-input"
+          busy={busy}
+          onSave={(amount) => onSaveBalances({ cashBalance: amount })}
+        />
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <Wallet className="size-4" />
+              </span>
+              Due to be paid
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <p className="text-2xl font-bold tabular-nums" data-testid="finance-due">
+              {formatCurrencyExact(owed.total, currency)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {owed.extraPay > 0
+                ? `${formatCurrencyExact(owed.extraPay, currency)} of this is extra pay you logged. Mark it paid from My Work once you've been paid.`
+                : "Unpaid shifts, expenses to claim, and extra pay you add here."}
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Wealth KPI Strip */}
@@ -598,11 +660,27 @@ export function FinancesView({
                             From Work
                           </Badge>
                         )}
-                        {tx.reimbursedAt && (
+                        {tx.reimbursedAt && tx.source === "work_expense" && (
                           <Badge variant="secondary" className="text-[10px]">
                             Reimbursed
                           </Badge>
                         )}
+                        {tx.type === "income" &&
+                          tx.source === "personal" &&
+                          tx.countsTowardOwed &&
+                          !tx.reimbursedAt && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Owed
+                            </Badge>
+                          )}
+                        {tx.type === "income" &&
+                          tx.source === "personal" &&
+                          tx.countsTowardOwed &&
+                          tx.reimbursedAt && (
+                            <Badge variant="secondary" className="text-[10px]">
+                              Paid
+                            </Badge>
+                          )}
                         {tx.taxDeductible && !tx.reimbursedAt && (
                           <Badge variant="secondary" className="text-[10px]">
                             Tax Deductible
@@ -611,6 +689,23 @@ export function FinancesView({
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {tx.category} • {formatShortDate(tx.txDate)}
+                        {tx.type === "income" && tx.source === "personal" && !tx.reimbursedAt && (
+                          <>
+                            {" • "}
+                            <button
+                              type="button"
+                              className="underline-offset-2 hover:underline"
+                              disabled={busy}
+                              onClick={() =>
+                                void onSetIncomeOwed(tx.id, !tx.countsTowardOwed)
+                              }
+                            >
+                              {tx.countsTowardOwed
+                                ? "Remove from what I'm owed"
+                                : "Add to what I'm owed"}
+                            </button>
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -648,7 +743,7 @@ export function FinancesView({
           <DialogHeader>
             <DialogTitle>Log Transaction</DialogTitle>
             <DialogDescription>
-              Record a personal expense or non-shift income entry.
+              Record spending, or extra pay such as an hour you worked before clocking in.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleTxSubmit} className="space-y-3 pt-1">
@@ -664,6 +759,7 @@ export function FinancesView({
                         type: v,
                         category:
                           v === "income" ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0],
+                        countsTowardOwed: v === "income",
                       });
                     }
                   }}
@@ -732,6 +828,23 @@ export function FinancesView({
                 />
               </div>
             </div>
+            {txForm.type === "income" && (
+              <label className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+                <span>
+                  <span className="block text-sm font-medium">Add to what I&apos;m owed</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Counts toward the amount you&apos;re due to be paid.
+                  </span>
+                </span>
+                <Switch
+                  checked={txForm.countsTowardOwed}
+                  onCheckedChange={(checked) =>
+                    setTxForm({ ...txForm, countsTowardOwed: Boolean(checked) })
+                  }
+                  aria-label="Add to what I'm owed"
+                />
+              </label>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setTxOpen(false)}>
                 Cancel
@@ -892,5 +1005,67 @@ export function FinancesView({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function BalanceCard({
+  title,
+  icon,
+  saved,
+  currency,
+  testId,
+  inputId,
+  busy,
+  onSave,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  saved: number;
+  currency: HubSnapshot["settings"]["currency"];
+  testId: string;
+  inputId: string;
+  busy: boolean;
+  onSave: (amount: number) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(saved.toFixed(2));
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const amount = Number(draft);
+    if (!Number.isFinite(amount)) return;
+    await onSave(Math.round(amount * 100) / 100);
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <span className="flex size-7 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+            {icon}
+          </span>
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-2xl font-bold tabular-nums" data-testid={testId}>
+          {formatCurrencyExact(saved, currency)}
+        </p>
+        <form onSubmit={(event) => void handleSubmit(event)} className="flex items-center gap-2">
+          <Input
+            id={inputId}
+            type="number"
+            step="0.01"
+            inputMode="decimal"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-label={title}
+            className="h-8"
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={busy} className="shrink-0">
+            Save
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

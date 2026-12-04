@@ -60,7 +60,11 @@ interface WorkViewProps {
     notes: string;
   }) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
-  onMarkPaid: (payment: { sessionIds: string[]; expenseIds: string[] }) => Promise<void>;
+  onMarkPaid: (payment: {
+    sessionIds: string[];
+    expenseIds: string[];
+    incomeIds: string[];
+  }) => Promise<void>;
   onUndoPayment: () => Promise<void>;
   onLogWorkExpense: (payload: {
     category: string;

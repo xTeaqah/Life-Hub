@@ -333,7 +333,11 @@ export function LifeHubApp() {
     );
   }
 
-  async function handleMarkPaid(payment: { sessionIds: string[]; expenseIds: string[] }) {
+  async function handleMarkPaid(payment: {
+    sessionIds: string[];
+    expenseIds: string[];
+    incomeIds: string[];
+  }) {
     await mutate(
       "/api/work/payments",
       {
@@ -365,6 +369,7 @@ export function LifeHubApp() {
     amount: number;
     txDate: string;
     taxDeductible: boolean;
+    countsTowardOwed?: boolean;
   }) {
     await mutate(
       "/api/finances/transactions",
@@ -380,6 +385,22 @@ export function LifeHubApp() {
       `/api/finances/transactions/${id}`,
       { method: "DELETE" },
       "Transaction deleted",
+    );
+  }
+
+  async function handleSetIncomeOwed(id: string, countsTowardOwed: boolean) {
+    await mutate(
+      `/api/finances/transactions/${id}`,
+      { method: "PATCH", body: JSON.stringify({ countsTowardOwed }) },
+      countsTowardOwed ? "Added to what you're owed" : "Removed from what you're owed",
+    );
+  }
+
+  async function handleSaveBalances(payload: { bankBalance?: number; cashBalance?: number }) {
+    await mutate(
+      "/api/finances/balances",
+      { method: "PATCH", body: JSON.stringify(payload) },
+      "Balance saved",
     );
   }
 
@@ -956,6 +977,8 @@ export function LifeHubApp() {
                 busy={busy}
                 onAddTransaction={handleAddTransaction}
                 onDeleteTransaction={handleDeleteTransaction}
+                onSetIncomeOwed={handleSetIncomeOwed}
+                onSaveBalances={handleSaveBalances}
                 onSaveBudget={handleSaveBudget}
                 onDeleteBudget={handleDeleteBudget}
                 onAddGoal={handleAddGoal}

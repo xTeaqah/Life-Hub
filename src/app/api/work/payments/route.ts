@@ -10,6 +10,7 @@ const bodySchema = z.discriminatedUnion("action", [
     action: z.literal("mark_paid"),
     sessionIds: z.array(z.string().uuid()).max(500).default([]),
     expenseIds: z.array(z.string().uuid()).max(500).default([]),
+    incomeIds: z.array(z.string().uuid()).max(500).default([]),
   }),
   z.object({ action: z.literal("undo_last") }),
 ]);
@@ -26,7 +27,11 @@ export async function POST(request: Request) {
   const data = parsed.data;
 
   if (data.action === "mark_paid") {
-    if (data.sessionIds.length === 0 && data.expenseIds.length === 0) {
+    if (
+      data.sessionIds.length === 0 &&
+      data.expenseIds.length === 0 &&
+      data.incomeIds.length === 0
+    ) {
       return jsonPrivate({ error: "Nothing to mark as paid" }, 400);
     }
     const paidAt = new Date().toISOString();
@@ -46,6 +51,16 @@ export async function POST(request: Request) {
          and type = 'expense'
          and reimbursed_at is null`,
       [viewer.ownerSub, data.expenseIds, paidAt],
+    );
+    await sql(
+      `update finance_transactions set reimbursed_at = $3::timestamptz
+       where owner_sub = $1
+         and id = any($2::uuid[])
+         and type = 'income'
+         and source <> 'work_session'
+         and counts_toward_owed = true
+         and reimbursed_at is null`,
+      [viewer.ownerSub, data.incomeIds, paidAt],
     );
   } else {
     const latest = await sql<{ latest: unknown }>(

@@ -16,6 +16,8 @@ export interface UserSettings {
   targetWeight: number;
   weeklyGymGoal: number;
   seededSample: boolean;
+  bankBalance: number;
+  cashBalance: number;
 }
 
 export interface ViewerInfo {
@@ -51,6 +53,7 @@ export interface FinanceTransaction {
   txDate: string;
   taxDeductible: boolean;
   reimbursedAt: string | null;
+  countsTowardOwed: boolean;
   isSample: boolean;
 }
 

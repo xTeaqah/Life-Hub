@@ -133,8 +133,7 @@ export async function POST(request: Request) {
     }
   } else if (data.action === "log_manual") {
     const id = crypto.randomUUID();
-    const [y, m, d] = data.date.split("-").map(Number);
-    const clockIn = new Date(y, m - 1, d, 9, 0, 0);
+    const clockIn = new Date(`${data.date}T12:00:00.000Z`);
     const clockOut = new Date(clockIn.getTime() + data.durationMinutes * 60_000);
     const earnings =
       Math.round((data.durationMinutes / 60) * data.hourlyRate * 100) / 100;

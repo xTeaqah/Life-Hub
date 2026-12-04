@@ -204,7 +204,7 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
     if (tx.txDate >= monthStart) {
       if (tx.type === "income") {
         monthIncome += tx.amount;
-        if (tx.source === "work_session") monthWorkIncome += tx.amount;
+        if (tx.source === "work_session" || tx.countsTowardOwed) monthWorkIncome += tx.amount;
         else monthOtherIncome += tx.amount;
       } else {
         monthExpenses += tx.amount;

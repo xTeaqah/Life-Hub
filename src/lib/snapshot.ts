@@ -44,7 +44,8 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     sql<Record<string, unknown>>(
       `select display_name, currency, weight_unit, default_hourly_rate, tax_rate_percent,
               weekly_work_hours_goal, monthly_income_goal, calorie_goal, protein_goal,
-              carbs_goal, fat_goal, target_weight, weekly_gym_goal, seeded_sample
+              carbs_goal, fat_goal, target_weight, weekly_gym_goal, seeded_sample,
+              bank_balance, cash_balance
        from user_settings where owner_sub = $1`,
       [viewer.ownerSub],
     ),
@@ -59,7 +60,8 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     ),
     sql<Record<string, unknown>>(
       `select id, type, source, work_session_id, category, description, amount,
-              to_char(tx_date, 'YYYY-MM-DD') as tx_date, tax_deductible, reimbursed_at, is_sample
+              to_char(tx_date, 'YYYY-MM-DD') as tx_date, tax_deductible, reimbursed_at,
+              counts_toward_owed, is_sample
        from finance_transactions
        where owner_sub = $1
        order by tx_date desc, created_at desc
@@ -164,6 +166,8 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     targetWeight: num(s.target_weight, 82),
     weeklyGymGoal: num(s.weekly_gym_goal, 4),
     seededSample: Boolean(s.seeded_sample),
+    bankBalance: num(s.bank_balance),
+    cashBalance: num(s.cash_balance),
   };
 
   const workSessions: WorkSession[] = workRows.map((r) => ({
@@ -194,6 +198,7 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     txDate: String(r.tx_date),
     taxDeductible: Boolean(r.tax_deductible),
     reimbursedAt: r.reimbursed_at ? new Date(String(r.reimbursed_at)).toISOString() : null,
+    countsTowardOwed: Boolean(r.counts_toward_owed),
     isSample: Boolean(r.is_sample),
   }));
 
