@@ -728,7 +728,7 @@ export function HealthView({
           <CardContent>
             <form onSubmit={handleMetricSubmit} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label>Date</Label>
                   <Input
                     type="date"
@@ -740,7 +740,7 @@ export function HealthView({
                     required
                   />
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label>Weight ({unit})</Label>
                   <Input
                     type="number"
@@ -757,7 +757,7 @@ export function HealthView({
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label>Body Fat %</Label>
                   <Input
                     type="number"
@@ -771,7 +771,7 @@ export function HealthView({
                     className="text-base tabular-nums sm:text-sm"
                   />
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label>Sleep (h)</Label>
                   <Input
                     type="number"
@@ -784,7 +784,7 @@ export function HealthView({
                     className="text-base tabular-nums sm:text-sm"
                   />
                 </div>
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <Label>Water (L)</Label>
                   <Input
                     type="number"
@@ -849,7 +849,7 @@ export function HealthView({
               </div>
             )}
             <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Meal</Label>
                 <Select
                   value={mealForm.mealType}
@@ -880,7 +880,7 @@ export function HealthView({
               </div>
             </div>
             {scanned && (
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label htmlFor="meal-grams">Amount eaten (g)</Label>
                 <Input
                   id="meal-grams"
@@ -893,7 +893,7 @@ export function HealthView({
               </div>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Calories</Label>
                 <Input
                   type="number"
@@ -903,7 +903,7 @@ export function HealthView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Protein (g)</Label>
                 <Input
                   type="number"
@@ -913,7 +913,7 @@ export function HealthView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Carbs (g)</Label>
                 <Input
                   type="number"
@@ -922,7 +922,7 @@ export function HealthView({
                   onChange={(e) => setMealForm({ ...mealForm, carbs: e.target.value })}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Fat (g)</Label>
                 <Input
                   type="number"
@@ -960,7 +960,7 @@ export function HealthView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSuppSubmit} className="space-y-3 pt-1">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Name</Label>
               <Input
                 value={suppForm.name}
@@ -970,7 +970,7 @@ export function HealthView({
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Dosage</Label>
                 <Input
                   value={suppForm.dosage}
@@ -978,7 +978,7 @@ export function HealthView({
                   placeholder="e.g. 5g"
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Timing</Label>
                 <Select
                   value={suppForm.timing}
@@ -1047,7 +1047,7 @@ function IdealWeightCard({
             void onSave({ targetWeight: Math.round(parsed * 10) / 10 });
           }}
         >
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <Label htmlFor="ideal-weight">Ideal ({unit})</Label>
             <Input
               id="ideal-weight"

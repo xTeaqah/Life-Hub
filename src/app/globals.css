@@ -127,6 +127,11 @@
   html {
     @apply font-sans;
   }
+  input[type="date"] {
+    @apply min-w-0 max-w-full;
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 
 .tabular-nums {

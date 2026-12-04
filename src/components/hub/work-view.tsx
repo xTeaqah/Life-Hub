@@ -528,7 +528,7 @@ export function WorkView({
           </DialogHeader>
           <form onSubmit={handleManualSubmit} className="space-y-3 pt-1">
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Client</Label>
                 <Input
                   value={manualForm.client}
@@ -536,7 +536,7 @@ export function WorkView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Project</Label>
                 <Input
                   value={manualForm.project}
@@ -545,7 +545,7 @@ export function WorkView({
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Hours</Label>
                 <Input
                   type="number"
@@ -556,7 +556,7 @@ export function WorkView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Rate / hr</Label>
                 <Input
                   type="number"
@@ -568,7 +568,7 @@ export function WorkView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Date</Label>
                 <Input
                   type="date"
@@ -578,7 +578,7 @@ export function WorkView({
                 />
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Notes</Label>
               <Textarea
                 rows={2}
@@ -609,7 +609,7 @@ export function WorkView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleExpenseSubmit} className="space-y-3 pt-1">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Category</Label>
               <Input
                 value={expenseForm.category}
@@ -620,7 +620,7 @@ export function WorkView({
                 required
               />
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Description</Label>
               <Input
                 value={expenseForm.description}
@@ -632,7 +632,7 @@ export function WorkView({
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Amount</Label>
                 <Input
                   type="number"
@@ -645,7 +645,7 @@ export function WorkView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Date</Label>
                 <Input
                   type="date"

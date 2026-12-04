@@ -835,7 +835,7 @@ export function FinancesView({
           </DialogHeader>
           <form onSubmit={handleTxSubmit} className="space-y-3 pt-1">
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Type</Label>
                 <Select
                   value={txForm.type}
@@ -860,7 +860,7 @@ export function FinancesView({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Category</Label>
                 <Select
                   value={txForm.category}
@@ -884,7 +884,7 @@ export function FinancesView({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Description</Label>
               <Input
                 value={txForm.description}
@@ -894,7 +894,7 @@ export function FinancesView({
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Amount</Label>
                 <Input
                   type="number"
@@ -905,7 +905,7 @@ export function FinancesView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Date</Label>
                 <Input
                   type="date"
@@ -963,7 +963,7 @@ export function FinancesView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleTransferSubmit} className="space-y-3 pt-1">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">Direction</p>
               <div className="grid grid-cols-2 gap-2" role="group" aria-label="Direction">
                 {(
@@ -988,7 +988,7 @@ export function FinancesView({
                 ))}
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label htmlFor="transfer-amount">Amount</Label>
               <Input
                 id="transfer-amount"
@@ -1063,7 +1063,7 @@ export function FinancesView({
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleBudgetSubmit} className="space-y-3 pt-1">
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Category</Label>
               <Select
                 value={budgetForm.category}
@@ -1083,7 +1083,7 @@ export function FinancesView({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label>Monthly Limit</Label>
               <Input
                 type="number"
@@ -1123,7 +1123,7 @@ export function FinancesView({
           </DialogHeader>
           <form onSubmit={handleGoalSubmit} className="space-y-3 pt-1">
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Goal Name</Label>
                 <Input
                   value={goalForm.name}
@@ -1132,7 +1132,7 @@ export function FinancesView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Category</Label>
                 <Select
                   value={goalForm.category}
@@ -1154,7 +1154,7 @@ export function FinancesView({
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Current</Label>
                 <Input
                   type="number"
@@ -1165,7 +1165,7 @@ export function FinancesView({
                   }
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Target</Label>
                 <Input
                   type="number"
@@ -1177,7 +1177,7 @@ export function FinancesView({
                   required
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <Label>Monthly Plan</Label>
                 <Input
                   type="number"
