@@ -56,6 +56,10 @@ export function buildWeekPlan(settings: ReminderSettings, customs: CustomReminde
     if (settings.owedEnabled && settings.owedWeekday === day) {
       auto("owed", settings.owedTime, "Money owed");
     }
+    if (settings.insightsEnabled && settings.insightsWeekday === day) {
+      auto("insights", settings.insightsTime, "Highlight of your week");
+    }
+    if (settings.streakEnabled) auto("streak", settings.streakTime, "Streak check");
     for (const reminder of customs) {
       if (reminder.days.includes(day)) {
         entries.push({

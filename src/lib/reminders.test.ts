@@ -231,3 +231,93 @@ describe("custom weekly reminders", () => {
     expect(await listCustomReminders(sub)).toEqual([]);
   });
 });
+
+describe("weekly highlight", () => {
+  const SUNDAY = "2026-12-06";
+  const NEXT_SUNDAY = "2026-12-13";
+
+  async function userWhoSaved() {
+    const sub = await newUser();
+    await sql(
+      `insert into finance_transactions (id, owner_sub, type, source, category, amount, tx_date)
+       values ($1, $2, 'income', 'personal', 'Salary', 1000, '2026-12-02'),
+              ($3, $2, 'expense', 'personal', 'Food', 400, '2026-12-03')`,
+      [crypto.randomUUID(), sub, crypto.randomUUID()],
+    );
+    return sub;
+  }
+
+  it("pushes the best highlight on the chosen day and links to its page", async () => {
+    const sub = await userWhoSaved();
+    await runDueReminders(at(SUNDAY, "18:00"));
+    await runDueReminders(at(SUNDAY, "18:04"));
+    expect(sentTo(sub)).toMatchObject([{ title: "You've saved £600.00 this month", url: "/?tab=finances" }]);
+  });
+
+  it("does not repeat a highlight it has already sent", async () => {
+    const sub = await userWhoSaved();
+    await runDueReminders(at(SUNDAY, "18:00"));
+    await runDueReminders(at(NEXT_SUNDAY, "18:00"));
+    expect(sentTo(sub)).toHaveLength(1);
+  });
+
+  it("stays quiet on other days, with nothing to say, or when switched off", async () => {
+    const saver = await userWhoSaved();
+    await runDueReminders(at(MONDAY, "18:00"));
+    expect(sentTo(saver)).toEqual([]);
+
+    const blank = await newUser();
+    await runDueReminders(at(SUNDAY, "18:00"));
+    expect(sentTo(blank)).toEqual([]);
+
+    const off = await userWhoSaved();
+    await saveReminderSettings(off, { insightsEnabled: false });
+    await runDueReminders(at(NEXT_SUNDAY, "18:00"));
+    expect(sentTo(off)).toEqual([]);
+  });
+});
+
+describe("streak reminder", () => {
+  async function userWithStreak(days: string[]) {
+    const sub = await newUser();
+    for (const day of days) {
+      await sql(
+        `insert into todos (id, owner_sub, title, completed_at) values ($1, $2, 'Done', $3::timestamptz)`,
+        [crypto.randomUUID(), sub, `${day}T12:00:00Z`],
+      );
+    }
+    return sub;
+  }
+
+  it("warns in the evening when a streak is about to end", async () => {
+    const sub = await userWithStreak(["2026-12-05", "2026-12-06"]);
+    await runDueReminders(at(MONDAY, "19:00"));
+    expect(sentTo(sub)).toMatchObject([
+      { title: "Keep your 2-day streak alive", url: "/?tab=todos" },
+    ]);
+  });
+
+  it("says nothing when today is done, the streak is short, or it is switched off", async () => {
+    const done = await userWithStreak(["2026-12-06", "2026-12-07"]);
+    const short = await userWithStreak(["2026-12-06"]);
+    const off = await userWithStreak(["2026-12-05", "2026-12-06"]);
+    await saveReminderSettings(off, { streakEnabled: false });
+    await runDueReminders(at(MONDAY, "19:00"));
+    expect(sentTo(done)).toEqual([]);
+    expect(sentTo(short)).toEqual([]);
+    expect(sentTo(off)).toEqual([]);
+  });
+
+  it("counts a clock-in as activity", async () => {
+    const sub = await newUser();
+    for (const day of ["2026-12-06", "2026-12-07"]) {
+      await sql(
+        `insert into work_sessions (id, owner_sub, clock_in, clock_out, duration_minutes, earnings)
+         values ($1, $2, $3::timestamptz, $3::timestamptz + interval '4 hours', 240, 50)`,
+        [crypto.randomUUID(), sub, `${day}T08:00:00Z`],
+      );
+    }
+    await runDueReminders(at(MONDAY, "19:00"));
+    expect(sentTo(sub)).toEqual([]);
+  });
+});

@@ -43,9 +43,15 @@ describe("buildWeekPlan", () => {
       "08:00 Tasks due",
       "09:00 Tablets check",
       "17:30 Gym bag",
+      "19:00 Streak check",
       "20:00 Tablets check",
     ]);
     expect(plan[1].entries.some((e) => e.title === "Gym bag")).toBe(false);
+  });
+
+  it("shows the weekly highlight on its day only", () => {
+    const days = plan.filter((d) => d.entries.some((e) => e.title === "Highlight of your week"));
+    expect(days.map((d) => d.label)).toEqual(["Sunday"]);
   });
 
   it("shows the weekly money owed note only on its day", () => {

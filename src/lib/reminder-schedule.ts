@@ -1,4 +1,4 @@
-export type ReminderKind = "tasks" | "tablets" | "shift" | "owed";
+export type ReminderKind = "tasks" | "tablets" | "shift" | "owed" | "insights" | "streak";
 
 export interface ReminderSettings {
   timeZone: string;
@@ -12,6 +12,11 @@ export interface ReminderSettings {
   owedEnabled: boolean;
   owedWeekday: number;
   owedTime: string;
+  insightsEnabled: boolean;
+  insightsWeekday: number;
+  insightsTime: string;
+  streakEnabled: boolean;
+  streakTime: string;
   quietEnabled: boolean;
   quietStart: string;
   quietEnd: string;
@@ -33,6 +38,11 @@ export function defaultReminderSettings(timeZone = DEFAULT_TIME_ZONE): ReminderS
     owedEnabled: true,
     owedWeekday: 5,
     owedTime: "17:00",
+    insightsEnabled: true,
+    insightsWeekday: 0,
+    insightsTime: "18:00",
+    streakEnabled: true,
+    streakTime: "19:00",
     quietEnabled: true,
     quietStart: "22:00",
     quietEnd: "07:00",
@@ -131,6 +141,16 @@ export function dueSlots(settings: ReminderSettings, local: LocalTime): DueSlot[
     isDue(settings.owedTime, local.minutes)
   ) {
     due.push({ kind: "owed", slot: `owed@${settings.owedTime}` });
+  }
+  if (
+    settings.insightsEnabled &&
+    local.weekday === settings.insightsWeekday &&
+    isDue(settings.insightsTime, local.minutes)
+  ) {
+    due.push({ kind: "insights", slot: `insights@${settings.insightsTime}` });
+  }
+  if (settings.streakEnabled && isDue(settings.streakTime, local.minutes)) {
+    due.push({ kind: "streak", slot: `streak@${settings.streakTime}` });
   }
   return due;
 }

@@ -11,6 +11,8 @@ import {
   shiftNudgeStep,
 } from "./reminder-schedule";
 import { listCustomReminders } from "./custom-reminders";
+import { buildInsights, loadInsightData, pickInsightToPush } from "./insights";
+import { loadStreak } from "./streak";
 import { loadReminderSettings } from "./reminder-settings";
 import { isCustomDue } from "./weekly-plan";
 import type { CurrencyCode } from "./types";
@@ -25,6 +27,8 @@ const PAGE_FOR: Record<LoggedKind, string> = {
   tablets: "/?tab=health",
   shift: "/?tab=work",
   owed: "/?tab=work",
+  insights: "/",
+  streak: "/?tab=todos",
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,13 +88,52 @@ async function buildOwedReminder(ownerSub: string, now: Date): Promise<PushPaylo
   };
 }
 
+interface Built {
+  payload: PushPayload;
+  ref?: string;
+}
+
+async function buildInsightReminder(ownerSub: string, timeZone: string, today: string): Promise<Built | null> {
+  const data = await loadInsightData(ownerSub, timeZone, today);
+  const sent = await sql<{ ref: string }>(
+    "select ref from reminder_log where owner_sub = $1 and kind = 'insights' and ref <> ''",
+    [ownerSub],
+  );
+  const pick = pickInsightToPush(
+    buildInsights(data),
+    new Set(sent.map((row) => row.ref)),
+  );
+  if (!pick) return null;
+  return {
+    ref: pick.id,
+    payload: {
+      title: pick.title,
+      body: pick.detail,
+      tag: "insights",
+      url: pick.tab === "overview" ? "/" : `/?tab=${pick.tab}`,
+    },
+  };
+}
+
+async function buildStreakReminder(ownerSub: string, timeZone: string, today: string): Promise<PushPayload | null> {
+  const streak = await loadStreak(ownerSub, timeZone, today);
+  if (!streak.atRisk || streak.current < 2) return null;
+  return {
+    title: `Keep your ${streak.current}-day streak alive`,
+    body: "Finish a task or clock in before midnight.",
+    tag: "streak",
+  };
+}
+
 async function buildReminder(
-  kind: Exclude<ReminderKind, "shift">,
+  kind: Exclude<ReminderKind, "shift" | "insights">,
   ownerSub: string,
   today: string,
   now: Date,
+  timeZone: string,
 ): Promise<PushPayload | null> {
   if (kind === "owed") return buildOwedReminder(ownerSub, now);
+  if (kind === "streak") return buildStreakReminder(ownerSub, timeZone, today);
 
   if (kind === "tasks") {
     const rows = await sql<{ title: string; due_date: string }>(
@@ -128,6 +171,18 @@ async function buildReminder(
   };
 }
 
+async function buildAny(
+  kind: Exclude<ReminderKind, "shift">,
+  ownerSub: string,
+  today: string,
+  now: Date,
+  timeZone: string,
+): Promise<Built | null> {
+  if (kind === "insights") return buildInsightReminder(ownerSub, timeZone, today);
+  const payload = await buildReminder(kind, ownerSub, today, now, timeZone);
+  return payload ? { payload } : null;
+}
+
 /** Records that a reminder is going out. Returns false if it already went out. */
 async function claim(
   ownerSub: string,
@@ -135,13 +190,14 @@ async function claim(
   slot: string,
   localDate: string,
   payload: PushPayload,
+  ref: string,
 ): Promise<string | null> {
   const rows = await sql<{ id: string }>(
-    `insert into reminder_log (owner_sub, kind, slot, local_date, title, body)
-     values ($1, $2, $3, $4::date, $5, $6)
+    `insert into reminder_log (owner_sub, kind, slot, local_date, title, body, ref)
+     values ($1, $2, $3, $4::date, $5, $6, $7)
      on conflict (owner_sub, kind, local_date, slot) do nothing
      returning id`,
-    [ownerSub, kind, slot, localDate, payload.title, payload.body],
+    [ownerSub, kind, slot, localDate, payload.title, payload.body, ref],
   );
   const id = rows[0]?.id ?? null;
   if (id) {
@@ -158,11 +214,12 @@ async function deliver(
   slot: string,
   localDate: string,
   payload: PushPayload | null,
+  ref = "",
 ): Promise<number> {
   if (!payload) return 0;
-  const id = await claim(ownerSub, kind, slot, localDate, payload);
+  const id = await claim(ownerSub, kind, slot, localDate, payload, ref);
   if (!id) return 0;
-  const result = await sendPushToOwner(ownerSub, { ...payload, url: PAGE_FOR[kind] });
+  const result = await sendPushToOwner(ownerSub, { ...payload, url: payload.url ?? PAGE_FOR[kind] });
   await sql("update reminder_log set delivered = $2 where id = $1", [id, result.sent]);
   return result.sent;
 }
@@ -196,8 +253,8 @@ export async function runDueReminders(at: Date = new Date()): Promise<ReminderRu
 
     for (const { kind, slot } of quiet ? [] : dueSlots(settings, local)) {
       if (kind === "shift") continue;
-      const payload = await buildReminder(kind, ownerSub, local.date, at);
-      const count = await deliver(ownerSub, kind, slot, local.date, payload);
+      const built = await buildAny(kind, ownerSub, local.date, at, settings.timeZone);
+      const count = await deliver(ownerSub, kind, slot, local.date, built?.payload ?? null, built?.ref);
       if (count > 0) notified += 1;
       sent += count;
     }
@@ -258,6 +315,8 @@ const ENABLED_FLAG: Record<ReminderKind, keyof ReminderSettings> = {
   tablets: "tabletsEnabled",
   shift: "shiftEnabled",
   owed: "owedEnabled",
+  insights: "insightsEnabled",
+  streak: "streakEnabled",
 };
 
 /** Sends one kind of reminder now, for an outside scheduler. It still honours each person's switches. */
@@ -272,6 +331,7 @@ export async function runReminders(kind: ReminderKind, at: Date = new Date()): P
     if (!settings[ENABLED_FLAG[kind]] || !canNotify(settings, at, local.minutes)) continue;
 
     let payload: PushPayload | null;
+    let ref = "";
     if (kind === "shift") {
       const [open] = await sql<{ clock_in: string }>(
         "select clock_in from work_sessions where owner_sub = $1 and clock_out is null limit 1",
@@ -289,11 +349,13 @@ export async function runReminders(kind: ReminderKind, at: Date = new Date()): P
             }
           : null;
     } else {
-      payload = await buildReminder(kind, ownerSub, local.date, at);
+      const built = await buildAny(kind, ownerSub, local.date, at, settings.timeZone);
+      payload = built?.payload ?? null;
+      ref = built?.ref ?? "";
     }
 
     const minuteOfDay = `${String(Math.floor(local.minutes / 60)).padStart(2, "0")}:${String(local.minutes % 60).padStart(2, "0")}`;
-    const count = await deliver(ownerSub, kind, `cron@${minuteOfDay}`, local.date, payload);
+    const count = await deliver(ownerSub, kind, `cron@${minuteOfDay}`, local.date, payload, ref);
     if (count > 0) notified += 1;
     sent += count;
   }

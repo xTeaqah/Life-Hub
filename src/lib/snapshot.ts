@@ -1,5 +1,6 @@
 import { num, sql } from "./db";
 import { toISODate } from "./format";
+import { loadLifeInsights } from "./insights";
 import { applyDueBills, listBills } from "./recurring-bills";
 import { ensureUserInitialized } from "./seed";
 import type { AuthenticatedViewer } from "./auth";
@@ -28,6 +29,7 @@ import type {
 export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubSnapshot> {
   await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
   await applyDueBills(viewer.ownerSub);
+  const life = await loadLifeInsights(viewer.ownerSub);
 
   const [
     settingsRows,
@@ -376,6 +378,8 @@ export async function loadHubSnapshot(viewer: AuthenticatedViewer): Promise<HubS
     budgets,
     wealthGoals,
     bills: await listBills(viewer.ownerSub),
+    highlights: life.insights.slice(0, 6),
+    streak: life.streak,
     routines,
     workouts,
     bodyMetrics,

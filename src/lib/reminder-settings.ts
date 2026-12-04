@@ -18,6 +18,11 @@ interface SettingsRow {
   owed_enabled: boolean;
   owed_weekday: number;
   owed_time: string;
+  insights_enabled: boolean;
+  insights_weekday: number;
+  insights_time: string;
+  streak_enabled: boolean;
+  streak_time: string;
   quiet_enabled: boolean;
   quiet_start: string;
   quiet_end: string;
@@ -33,7 +38,8 @@ export async function loadReminderSettings(ownerSub: string): Promise<ReminderSe
   const [row] = await sql<SettingsRow>(
     `select time_zone, tasks_enabled, tasks_time, tablets_enabled, tablets_morning_time,
             tablets_evening_time, shift_enabled, shift_after_hours, owed_enabled, owed_weekday,
-            owed_time, quiet_enabled, quiet_start, quiet_end, snoozed_until
+            owed_time, insights_enabled, insights_weekday, insights_time, streak_enabled,
+            streak_time, quiet_enabled, quiet_start, quiet_end, snoozed_until
      from reminder_settings where owner_sub = $1`,
     [ownerSub],
   );
@@ -50,6 +56,11 @@ export async function loadReminderSettings(ownerSub: string): Promise<ReminderSe
     owedEnabled: row.owed_enabled,
     owedWeekday: Number(row.owed_weekday),
     owedTime: row.owed_time,
+    insightsEnabled: row.insights_enabled,
+    insightsWeekday: Number(row.insights_weekday),
+    insightsTime: row.insights_time,
+    streakEnabled: row.streak_enabled,
+    streakTime: row.streak_time,
     quietEnabled: row.quiet_enabled,
     quietStart: row.quiet_start,
     quietEnd: row.quiet_end,
@@ -66,8 +77,9 @@ export async function saveReminderSettings(
     `insert into reminder_settings (
        owner_sub, time_zone, tasks_enabled, tasks_time, tablets_enabled, tablets_morning_time,
        tablets_evening_time, shift_enabled, shift_after_hours, owed_enabled, owed_weekday,
-       owed_time, quiet_enabled, quiet_start, quiet_end, snoozed_until, updated_at
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now())
+       owed_time, quiet_enabled, quiet_start, quiet_end, snoozed_until, insights_enabled,
+       insights_weekday, insights_time, streak_enabled, streak_time, updated_at
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, now())
      on conflict (owner_sub) do update set
        time_zone = excluded.time_zone,
        tasks_enabled = excluded.tasks_enabled,
@@ -84,6 +96,11 @@ export async function saveReminderSettings(
        quiet_start = excluded.quiet_start,
        quiet_end = excluded.quiet_end,
        snoozed_until = excluded.snoozed_until,
+       insights_enabled = excluded.insights_enabled,
+       insights_weekday = excluded.insights_weekday,
+       insights_time = excluded.insights_time,
+       streak_enabled = excluded.streak_enabled,
+       streak_time = excluded.streak_time,
        updated_at = now()`,
     [
       ownerSub,
@@ -102,6 +119,11 @@ export async function saveReminderSettings(
       next.quietStart,
       next.quietEnd,
       next.snoozedUntil,
+      next.insightsEnabled,
+      next.insightsWeekday,
+      next.insightsTime,
+      next.streakEnabled,
+      next.streakTime,
     ],
   );
   return next;

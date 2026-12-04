@@ -1,3 +1,6 @@
+import type { LifeInsight } from "./insights";
+import type { Streak } from "./streak";
+
 export type CurrencyCode = "GBP" | "USD" | "EUR";
 export type WeightUnit = "kg" | "lbs";
 export type GainPace = "steady" | "faster";
@@ -207,6 +210,8 @@ export interface HubSnapshot {
   budgets: FinanceBudget[];
   wealthGoals: WealthGoal[];
   bills: RecurringBill[];
+  highlights: LifeInsight[];
+  streak: Streak;
   routines: WorkoutRoutine[];
   workouts: WorkoutLog[];
   bodyMetrics: BodyMetric[];
