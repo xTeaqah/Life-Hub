@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "./db";
 import type { PushPayload } from "./push";
 import { runDueReminders } from "./reminders";
+import { createCustomReminder, deleteCustomReminder, listCustomReminders } from "./custom-reminders";
 import { saveReminderSettings } from "./reminder-settings";
 
 const sent: { ownerSub: string; payload: PushPayload }[] = [];
@@ -178,5 +179,55 @@ describe("forgotten clock-out", () => {
     await runDueReminders(at(MONDAY, "19:00"));
     await runDueReminders(at(MONDAY, "20:00"));
     expect(sentTo(sub)).toHaveLength(2);
+  });
+});
+
+describe("custom weekly reminders", () => {
+  it("sends on the chosen days with the note, once, and links home", async () => {
+    const sub = await newUser();
+    await createCustomReminder(sub, {
+      title: "Gym bag",
+      note: "Pack trainers and a towel",
+      time: "17:30",
+      days: [1, 3],
+      enabled: true,
+    });
+
+    await runDueReminders(at("2026-12-08", "17:30"));
+    expect(sentTo(sub)).toEqual([]);
+
+    await runDueReminders(at(MONDAY, "17:30"));
+    await runDueReminders(at(MONDAY, "17:35"));
+    expect(sentTo(sub)).toMatchObject([
+      { title: "Gym bag", body: "Pack trainers and a towel", url: "/" },
+    ]);
+  });
+
+  it("still goes out in quiet hours but not while paused or switched off", async () => {
+    const sub = await newUser();
+    const reminder = await createCustomReminder(sub, {
+      title: "Early run",
+      note: "",
+      time: "06:30",
+      days: [1],
+      enabled: true,
+    });
+
+    await runDueReminders(at(MONDAY, "06:30"));
+    expect(sentTo(sub)).toHaveLength(1);
+
+    const tuesdayish = await newUser();
+    await createCustomReminder(tuesdayish, { title: "Paused", note: "", time: "12:00", days: [1], enabled: true });
+    await saveReminderSettings(tuesdayish, { snoozedUntil: "2026-12-08T00:00:00.000Z" });
+    await runDueReminders(at(MONDAY, "12:00"));
+    expect(sentTo(tuesdayish)).toEqual([]);
+
+    const off = await newUser();
+    await createCustomReminder(off, { title: "Off", note: "", time: "12:00", days: [1], enabled: false });
+    await runDueReminders(at(MONDAY, "12:00"));
+    expect(sentTo(off)).toEqual([]);
+
+    await deleteCustomReminder(sub, reminder.id);
+    expect(await listCustomReminders(sub)).toEqual([]);
   });
 });

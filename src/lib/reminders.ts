@@ -10,12 +10,17 @@ import {
   type ReminderSettings,
   shiftNudgeStep,
 } from "./reminder-schedule";
+import { listCustomReminders } from "./custom-reminders";
 import { loadReminderSettings } from "./reminder-settings";
+import { isCustomDue } from "./weekly-plan";
 import type { CurrencyCode } from "./types";
 
 export type { ReminderKind } from "./reminder-schedule";
 
-const PAGE_FOR: Record<ReminderKind, string> = {
+type LoggedKind = ReminderKind | "custom";
+
+const PAGE_FOR: Record<LoggedKind, string> = {
+  custom: "/",
   tasks: "/?tab=todos",
   tablets: "/?tab=health",
   shift: "/?tab=work",
@@ -126,7 +131,7 @@ async function buildReminder(
 /** Records that a reminder is going out. Returns false if it already went out. */
 async function claim(
   ownerSub: string,
-  kind: ReminderKind,
+  kind: LoggedKind,
   slot: string,
   localDate: string,
   payload: PushPayload,
@@ -149,7 +154,7 @@ async function claim(
 
 async function deliver(
   ownerSub: string,
-  kind: ReminderKind,
+  kind: LoggedKind,
   slot: string,
   localDate: string,
   payload: PushPayload | null,
@@ -186,9 +191,10 @@ export async function runDueReminders(at: Date = new Date()): Promise<ReminderRu
   for (const ownerSub of owners) {
     const settings = await loadReminderSettings(ownerSub);
     const local = localTime(settings.timeZone, at);
-    if (!canNotify(settings, at, local.minutes)) continue;
+    if (isSnoozed(settings, at)) continue;
+    const quiet = isQuietTime(settings, local.minutes);
 
-    for (const { kind, slot } of dueSlots(settings, local)) {
+    for (const { kind, slot } of quiet ? [] : dueSlots(settings, local)) {
       if (kind === "shift") continue;
       const payload = await buildReminder(kind, ownerSub, local.date, at);
       const count = await deliver(ownerSub, kind, slot, local.date, payload);
@@ -196,7 +202,7 @@ export async function runDueReminders(at: Date = new Date()): Promise<ReminderRu
       sent += count;
     }
 
-    if (settings.shiftEnabled) {
+    if (settings.shiftEnabled && !quiet) {
       const [open] = await sql<{ id: string; clock_in: string }>(
         `select id, clock_in from work_sessions
          where owner_sub = $1 and clock_out is null order by clock_in asc limit 1`,
@@ -223,6 +229,25 @@ export async function runDueReminders(at: Date = new Date()): Promise<ReminderRu
           sent += count;
         }
       }
+    }
+
+    // A reminder the person timed themselves still goes out during quiet hours.
+    for (const reminder of await listCustomReminders(ownerSub)) {
+      if (!isCustomDue(reminder, local)) continue;
+      const payload: PushPayload = {
+        title: reminder.title,
+        body: reminder.note || "Your reminder",
+        tag: `custom-${reminder.id}`,
+      };
+      const count = await deliver(
+        ownerSub,
+        "custom",
+        `custom:${reminder.id}@${reminder.time}`,
+        local.date,
+        payload,
+      );
+      if (count > 0) notified += 1;
+      sent += count;
     }
   }
   return { owners: owners.length, notified, sent };

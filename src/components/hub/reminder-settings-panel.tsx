@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { isValidTime, type ReminderSettings } from "@/lib/reminder-schedule";
 import type { SentReminder } from "@/lib/reminder-settings";
+import { WeeklyPlanner } from "@/components/hub/weekly-planner";
 
 interface State {
   settings: ReminderSettings;
@@ -21,6 +22,7 @@ const KIND_LABEL: Record<string, string> = {
   tablets: "Tablets",
   shift: "Clock out",
   owed: "Money owed",
+  custom: "Your reminder",
 };
 
 function TimeField({
@@ -258,6 +260,8 @@ export function ReminderSettingsPanel() {
           onChange={(quietEnd) => void save({ quietEnd })}
         />
       </Row>
+
+      <WeeklyPlanner settings={settings} />
 
       <p className="text-xs text-muted-foreground">
         Times follow this device&apos;s time zone ({settings.timeZone}).
