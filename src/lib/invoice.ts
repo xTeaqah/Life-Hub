@@ -233,6 +233,39 @@ function moneyLabel(amount: number, currency: CurrencyCode): string {
   }).format(amount);
 }
 
+/** e.g. 2026-12-05 → 5 December 2026 */
+export function formatDisplayDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Shorter date for line items, e.g. 30 Nov 2026 */
+export function formatLineDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function quantityLabel(quantity: number, unit: string): string {
+  if (unit === "hours") {
+    const rounded = Number.isInteger(quantity) ? String(quantity) : String(quantity);
+    return `${rounded} ${quantity === 1 ? "hour" : "hours"}`;
+  }
+  if (unit === "item") return quantity === 1 ? "1 item" : `${quantity} items`;
+  return `${quantity} ${unit}`;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -246,10 +279,9 @@ export function renderInvoiceHtml(doc: InvoiceDocument): string {
   const rows = doc.lines
     .map(
       (line) => `<tr>
-        <td>${escapeHtml(line.date)}</td>
+        <td>${escapeHtml(formatLineDate(line.date))}</td>
         <td>${escapeHtml(line.description)}</td>
-        <td class="num">${line.quantity}</td>
-        <td>${escapeHtml(line.unit)}</td>
+        <td class="num">${escapeHtml(quantityLabel(line.quantity, line.unit))}</td>
         <td class="num">${escapeHtml(moneyLabel(line.rate, doc.currency))}</td>
         <td class="num">${escapeHtml(moneyLabel(line.amount, doc.currency))}</td>
       </tr>`,
@@ -278,7 +310,7 @@ export function renderInvoiceHtml(doc: InvoiceDocument): string {
 </head>
 <body>
   <h1>Invoice ${escapeHtml(doc.number)}</h1>
-  <p class="muted">Issued ${escapeHtml(doc.issueDate)} · Due ${escapeHtml(doc.dueDate)}</p>
+  <p class="muted">Issued ${escapeHtml(formatDisplayDate(doc.issueDate))} · Due ${escapeHtml(formatDisplayDate(doc.dueDate))}</p>
   <div class="grid">
     <div>
       <p class="muted">From</p>
@@ -297,8 +329,7 @@ export function renderInvoiceHtml(doc: InvoiceDocument): string {
       <tr>
         <th>Date</th>
         <th>Description</th>
-        <th class="num">Qty</th>
-        <th>Unit</th>
+        <th class="num">Quantity</th>
         <th class="num">Rate</th>
         <th class="num">Amount</th>
       </tr>
@@ -312,37 +343,63 @@ export function renderInvoiceHtml(doc: InvoiceDocument): string {
 </html>`;
 }
 
-export function buildMailto(doc: InvoiceDocument): string {
-  const money = moneyLabel(doc.total, doc.currency);
-  const lines = doc.lines
-    .map(
-      (line) =>
-        `- ${line.date}: ${line.description} (${line.quantity} ${line.unit} × ${moneyLabel(line.rate, doc.currency)} = ${moneyLabel(line.amount, doc.currency)})`,
-    )
-    .join("\n");
+/** Plain-text invoice email. Mail apps opened via mailto cannot show HTML. */
+export function buildInvoiceEmailBody(doc: InvoiceDocument): string {
+  const total = moneyLabel(doc.total, doc.currency);
+  const rule = "----------------------------------------";
+  const greeting = doc.client.trim() ? `Dear ${doc.client.trim()},` : "Hello,";
 
-  const body = [
-    `Hi,`,
+  const items = doc.lines
+    .map((line) => {
+      const qty = quantityLabel(line.quantity, line.unit);
+      const rate = moneyLabel(line.rate, doc.currency);
+      const amount = moneyLabel(line.amount, doc.currency);
+      return [
+        `${formatLineDate(line.date)}  ${line.description}`,
+        `  ${qty} @ ${rate}`.padEnd(28, " ") + amount,
+      ].join("\n");
+    })
+    .join("\n\n");
+
+  return [
+    greeting,
     ``,
-    `Please find invoice ${doc.number} for ${money}.`,
+    `Please find invoice ${doc.number} for the work detailed below.`,
     ``,
-    `Issue date: ${doc.issueDate}`,
-    `Due date: ${doc.dueDate}`,
+    `Invoice number:  ${doc.number}`,
+    `Bill to:         ${doc.client}`,
+    `Issue date:      ${formatDisplayDate(doc.issueDate)}`,
+    `Due date:        ${formatDisplayDate(doc.dueDate)}`,
+    `Amount due:      ${total}`,
     ``,
-    `Line items:`,
-    lines,
+    `Summary of work`,
+    rule,
+    items,
+    rule,
+    `Total due`.padEnd(28, " ") + total,
     ``,
-    doc.paymentDetails ? `Payment details:\n${doc.paymentDetails}\n` : null,
-    doc.notes ? `Notes:\n${doc.notes}\n` : null,
-    `Thanks,`,
+    doc.paymentDetails ? `Payment details\n${rule}\n${doc.paymentDetails}\n` : null,
+    doc.notes ? `Notes\n${rule}\n${doc.notes}\n` : null,
+    `A printable copy of this invoice has been downloaded — please attach it if helpful.`,
+    ``,
+    `Kind regards,`,
     doc.fromName || "",
+    doc.fromEmail || null,
   ]
-    .filter((part) => part !== null)
-    .join("\n");
+    .filter((part) => part !== null && part !== undefined)
+    .join("\n")
+    .trimEnd();
+}
+
+export function buildMailto(doc: InvoiceDocument): string {
+  const total = moneyLabel(doc.total, doc.currency);
+  const subject = doc.client.trim()
+    ? `Invoice ${doc.number} for ${doc.client.trim()} — ${total}`
+    : `Invoice ${doc.number} — ${total}`;
 
   const params = new URLSearchParams();
-  params.set("subject", `Invoice ${doc.number} — ${money}`);
-  params.set("body", body);
+  params.set("subject", subject);
+  params.set("body", buildInvoiceEmailBody(doc));
   const email = encodeURIComponent(doc.toEmail);
   // URLSearchParams encodes spaces as +, which mailto clients mishandle.
   return `mailto:${email}?${params.toString().replaceAll("+", "%20")}`;

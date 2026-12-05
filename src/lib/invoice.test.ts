@@ -3,9 +3,12 @@ import {
   addDays,
   assembleInvoice,
   buildInvoiceDrafts,
+  buildInvoiceEmailBody,
   buildMailto,
   emptyInvoiceProfile,
+  formatDisplayDate,
   formatInvoiceNumber,
+  formatLineDate,
   renderInvoiceHtml,
 } from "./invoice";
 import type { FinanceTransaction, WorkSession } from "./types";
@@ -116,6 +119,8 @@ describe("invoice helpers", () => {
   it("formats numbers and dates", () => {
     expect(formatInvoiceNumber(7)).toBe("INV-0007");
     expect(addDays("2026-12-05", 14)).toBe("2026-12-19");
+    expect(formatDisplayDate("2026-12-05")).toBe("5 December 2026");
+    expect(formatLineDate("2026-11-30")).toBe("30 Nov 2026");
   });
 
   it("renders HTML without leaking unescaped tags", () => {
@@ -139,23 +144,39 @@ describe("invoice helpers", () => {
     expect(html).not.toContain("<script>x</script>");
   });
 
-  it("builds a mailto link with the total and recipient", () => {
+  it("builds a professional plain-text invoice email", () => {
     const drafts = buildInvoiceDrafts([shift({ id: "a" })], []);
     const doc = assembleInvoice({
       drafts,
       client: "Harbour Health",
       includeExpenses: false,
       includeExtras: false,
-      profile: emptyInvoiceProfile("Jack", "jack@example.com"),
+      profile: {
+        ...emptyInvoiceProfile("Jack Stanness", "jack@example.com"),
+        paymentDetails: "Sort 00-00-00\nAcc 12345678",
+      },
       toEmail: "accounts@harbour.test",
       currency: "GBP",
       issueDate: "2026-12-05",
-      notes: "Net 14",
+      notes: "Payment due within 14 days",
     });
+    const body = buildInvoiceEmailBody(doc);
+    expect(body).toContain("Dear Harbour Health,");
+    expect(body).toContain("Kind regards,");
+    expect(body).toContain("Jack Stanness");
+    expect(body).toContain("5 December 2026");
+    expect(body).toContain("1 Dec 2026");
+    expect(body).toContain("4 hours @ £68.00");
+    expect(body).toContain("Amount due:      £272.00");
+    expect(body).toContain("Payment details");
+    expect(body).toContain("Sort 00-00-00");
+    expect(body).not.toContain("2026-12-05:");
+    expect(body).not.toContain("Line items:");
+
     const link = buildMailto(doc);
     expect(link.startsWith("mailto:accounts%40harbour.test?")).toBe(true);
-    expect(link).toContain("Invoice%20INV-0001");
-    expect(link).toContain("Net%2014");
+    expect(link).toContain("Invoice%20INV-0001%20for%20Harbour%20Health");
+    expect(link).toContain("Payment%20due%20within%2014%20days");
     expect(link).not.toContain("+");
   });
 });
