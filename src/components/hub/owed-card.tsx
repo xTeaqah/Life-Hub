@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BadgeCheck, Undo2, Wallet } from "lucide-react";
+import { BadgeCheck, FileText, Undo2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { InvoiceDialog } from "@/components/hub/invoice-dialog";
 import { formatCurrencyExact, formatDuration, formatShortDate } from "@/lib/format";
 import { computeOwed, findLastPayment } from "@/lib/payments";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
@@ -50,6 +51,7 @@ export function OwedCard({
   onUndoPayment,
 }: OwedCardProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [account, setAccount] = useState<PaidFrom>("bank");
 
@@ -104,16 +106,29 @@ export function OwedCard({
                     .join(" + ")}
             </p>
           </div>
-          <Button
-            type="button"
-            size="lg"
-            disabled={busy || owed.total <= 0}
-            onClick={() => setConfirmOpen(true)}
-            className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            <BadgeCheck className="size-4" />
-            Paid
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              disabled={busy || owed.total <= 0}
+              onClick={() => setInvoiceOpen(true)}
+              className="gap-2"
+            >
+              <FileText className="size-4" />
+              Send invoice
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              disabled={busy || owed.total <= 0}
+              onClick={() => setConfirmOpen(true)}
+              className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              <BadgeCheck className="size-4" />
+              Paid
+            </Button>
+          </div>
         </div>
 
         {owed.days.length > 0 && (
@@ -182,6 +197,8 @@ export function OwedCard({
           </div>
         )}
       </CardContent>
+
+      <InvoiceDialog open={invoiceOpen} onOpenChange={setInvoiceOpen} busy={busy} />
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="sm:max-w-sm">
