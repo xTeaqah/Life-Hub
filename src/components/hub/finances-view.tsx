@@ -305,7 +305,7 @@ export function FinancesView({
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">CS2 skins</h1>
             <p className="text-sm text-muted-foreground">
-              Your inventory value from Steam Market prices, tracked next to your money.
+              Inventory value, mix, concentration, and Steam Market marks next to your money.
             </p>
           </div>
           <SectionSwitch value={section} onChange={setSection} />
