@@ -58,7 +58,7 @@ export function sanitizeSteamInput(input: string): string {
   return input
     .trim()
     .replace(/^['"]+|['"]+$/g, "")
-    .replaceAll("&amp;", "&")
+    .replace(/&amp;/g, "&")
     .replace(/[\u200B-\u200D\uFEFF]/g, "");
 }
 

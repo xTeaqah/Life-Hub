@@ -11,7 +11,9 @@ export async function POST(request: Request) {
   if (viewer instanceof Response) return viewer;
 
   const parsed = steamSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return jsonPrivate({ error: "Enter a SteamID64 or Steam profile link" }, 400);
+  if (!parsed.success) {
+    return jsonPrivate({ error: "Enter a Steam trade URL, SteamID64, or profile link" }, 400);
+  }
 
   await ensureUserInitialized(viewer.ownerSub, viewer.name || "");
   const snapshot = await loadHubSnapshot(viewer);
