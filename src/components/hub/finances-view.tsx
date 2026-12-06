@@ -318,29 +318,50 @@ export function FinancesView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <BalanceCard
-          key={`bank-${settings.bankBalance}`}
-          title="Amount in Bank"
-          icon={<Landmark className="size-4" />}
-          saved={settings.bankBalance}
-          currency={currency}
-          testId="bank-balance"
-          inputId="bank-balance-input"
-          busy={busy}
-          onSave={(amount) => onSaveBalances({ bankBalance: amount })}
-        />
-        <BalanceCard
-          key={`cash-${settings.cashBalance}`}
-          title="Amount in Cash"
-          icon={<Banknote className="size-4" />}
-          saved={settings.cashBalance}
-          currency={currency}
-          testId="cash-balance"
-          inputId="cash-balance-input"
-          busy={busy}
-          onSave={(amount) => onSaveBalances({ cashBalance: amount })}
-        />
+      <div className="space-y-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <Wallet className="size-4" />
+              </span>
+              <span className="leading-tight">Total money</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold tracking-tight tabular-nums" data-testid="total-balance">
+              {formatCurrencyExact(
+                Math.round((settings.bankBalance + settings.cashBalance) * 100) / 100,
+                currency,
+              )}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Bank and cash combined</p>
+          </CardContent>
+        </Card>
+        <div className="grid grid-cols-2 gap-3">
+          <BalanceCard
+            key={`bank-${settings.bankBalance}`}
+            title="Amount in Bank"
+            icon={<Landmark className="size-4" />}
+            saved={settings.bankBalance}
+            currency={currency}
+            testId="bank-balance"
+            inputId="bank-balance-input"
+            busy={busy}
+            onSave={(amount) => onSaveBalances({ bankBalance: amount })}
+          />
+          <BalanceCard
+            key={`cash-${settings.cashBalance}`}
+            title="Amount in Cash"
+            icon={<Banknote className="size-4" />}
+            saved={settings.cashBalance}
+            currency={currency}
+            testId="cash-balance"
+            inputId="cash-balance-input"
+            busy={busy}
+            onSave={(amount) => onSaveBalances({ cashBalance: amount })}
+          />
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
