@@ -59,6 +59,7 @@ import {
 import type { HubSnapshot } from "@/lib/types";
 import { BillsCard, type BillPayload } from "@/components/hub/bills-card";
 import { InvestPanel } from "@/components/hub/invest/panel";
+import { SkinsPanel } from "@/components/hub/skins/panel";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 
 interface FinancesViewProps {
@@ -123,12 +124,13 @@ function SectionSwitch({
   value,
   onChange,
 }: {
-  value: "money" | "invest";
-  onChange: (value: "money" | "invest") => void;
+  value: "money" | "invest" | "skins";
+  onChange: (value: "money" | "invest" | "skins") => void;
 }) {
   const options = [
     { id: "money", label: "Money" },
     { id: "invest", label: "Invest" },
+    { id: "skins", label: "Skins" },
   ] as const;
   return (
     <div role="tablist" aria-label="Finances section" className="inline-flex rounded-lg bg-muted p-1">
@@ -172,7 +174,7 @@ export function FinancesView({
   const { settings, today } = snapshot;
   const currency = settings.currency;
 
-  const [section, setSection] = useState<"money" | "invest">("money");
+  const [section, setSection] = useState<"money" | "invest" | "skins">("money");
   const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
   const [txOpen, setTxOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -292,6 +294,23 @@ export function FinancesView({
           <SectionSwitch value={section} onChange={setSection} />
         </div>
         <InvestPanel />
+      </div>
+    );
+  }
+
+  if (section === "skins") {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">CS2 skins</h1>
+            <p className="text-sm text-muted-foreground">
+              Your inventory value from Steam Market prices, tracked next to your money.
+            </p>
+          </div>
+          <SectionSwitch value={section} onChange={setSection} />
+        </div>
+        <SkinsPanel />
       </div>
     );
   }

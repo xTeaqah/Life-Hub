@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import {
+  exteriorFromHashName,
+  extractSteamId,
+  isSteamId64,
+  parseInventory,
+} from "./inventory";
+import { priceSkins, summarizeSkins } from "./portfolio";
+import { parsePriceOverview, parseSteamMoney } from "./prices";
+import type { SkinHolding } from "./types";
+
+describe("steam helpers", () => {
+  it("parses SteamID64 from raw ids and profile links", () => {
+    expect(isSteamId64("76561198034397570")).toBe(true);
+    expect(extractSteamId("76561198034397570")).toBe("76561198034397570");
+    expect(
+      extractSteamId("https://steamcommunity.com/profiles/76561198034397570/inventory"),
+    ).toBe("76561198034397570");
+    expect(extractSteamId("not-an-id")).toBeNull();
+  });
+
+  it("reads exterior from a market hash name", () => {
+    expect(exteriorFromHashName("AK-47 | Redline (Field-Tested)")).toBe("Field-Tested");
+    expect(exteriorFromHashName("Fever Case")).toBe("");
+  });
+});
+
+describe("steam prices", () => {
+  it("parses localised Steam money strings", () => {
+    expect(parseSteamMoney("£21.33")).toBe(21.33);
+    expect(parseSteamMoney("$11.43")).toBe(11.43);
+    expect(parseSteamMoney("1,234.56")).toBe(1234.56);
+    expect(parseSteamMoney("11,43€")).toBe(11.43);
+    expect(parseSteamMoney("")).toBeNull();
+  });
+
+  it("parses a successful priceoverview payload", () => {
+    expect(
+      parsePriceOverview({
+        success: true,
+        lowest_price: "£21.33",
+        median_price: "£20.14",
+        volume: "81",
+      }),
+    ).toEqual({ lowestPrice: 21.33, medianPrice: 20.14, volume: 81 });
+    expect(parsePriceOverview({ success: false })).toBeNull();
+  });
+});
+
+describe("inventory parsing", () => {
+  it("maps Steam inventory assets onto marketable skins", () => {
+    const items = parseInventory({
+      success: 1,
+      assets: [
+        { assetid: "1", classid: "10", instanceid: "0", amount: "1" },
+        { assetid: "2", classid: "11", instanceid: "0", amount: "1" },
+      ],
+      descriptions: [
+        {
+          classid: "10",
+          instanceid: "0",
+          market_hash_name: "AK-47 | Redline (Field-Tested)",
+          market_name: "AK-47 | Redline (Field-Tested)",
+          icon_url: "abc",
+          tradable: 1,
+          marketable: 1,
+        },
+        {
+          classid: "11",
+          instanceid: "0",
+          market_hash_name: "Hidden Drop",
+          name: "Hidden Drop",
+          tradable: 0,
+          marketable: 0,
+        },
+      ],
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]?.marketHashName).toBe("AK-47 | Redline (Field-Tested)");
+    expect(items[0]?.exterior).toBe("Field-Tested");
+    expect(items[0]?.iconUrl).toContain("abc");
+  });
+});
+
+describe("skin portfolio", () => {
+  const holding = (over: Partial<SkinHolding> = {}): SkinHolding => ({
+    id: crypto.randomUUID(),
+    marketHashName: "AK-47 | Redline (Field-Tested)",
+    name: "AK-47 | Redline",
+    exterior: "Field-Tested",
+    quantity: 1,
+    avgCost: 15,
+    manualPrice: null,
+    assetId: "",
+    classid: "",
+    instanceid: "",
+    iconUrl: "",
+    tradable: true,
+    ...over,
+  });
+
+  it("prefers live prices, then manual, then cost", () => {
+    const priced = priceSkins(
+      [
+        holding({ id: "a", avgCost: 10 }),
+        holding({ id: "b", marketHashName: "Fever Case", avgCost: 1, manualPrice: 2 }),
+        holding({ id: "c", marketHashName: "Kilowatt Case", avgCost: 3 }),
+      ],
+      [
+        {
+          marketHashName: "AK-47 | Redline (Field-Tested)",
+          lowestPrice: 20,
+          medianPrice: 19,
+          volume: 10,
+          currency: "GBP",
+          source: "steam",
+          fetchedAt: new Date().toISOString(),
+        },
+      ],
+    );
+    expect(priced.find((p) => p.id === "a")?.priceSource).toBe("live");
+    expect(priced.find((p) => p.id === "a")?.value).toBe(20);
+    expect(priced.find((p) => p.id === "b")?.priceSource).toBe("manual");
+    expect(priced.find((p) => p.id === "c")?.priceSource).toBe("cost");
+    expect(summarizeSkins(priced).value).toBe(25);
+  });
+});
