@@ -29,15 +29,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { gainClass, SectionTitle } from "@/components/hub/invest/shared";
 import { formatCurrencyExact } from "@/lib/format";
 import type { SkinsState } from "@/lib/skins/store";
 import { SKIN_IDEAS, type PricedSkin } from "@/lib/skins/types";
-
-function gainClass(value: number): string {
-  if (value > 0) return "text-emerald-600 dark:text-emerald-400";
-  if (value < 0) return "text-red-600 dark:text-red-400";
-  return "text-muted-foreground";
-}
+import {
+  SkinsConcentrationCard,
+  SkinsMixCard,
+  SkinsMoversCard,
+  SkinsStressCard,
+  SkinsWarnings,
+} from "./analysis";
 
 function signedPct(value: number): string {
   return `${value > 0 ? "+" : ""}${value.toFixed(1)}%`;
@@ -151,7 +153,7 @@ export function SkinsPanel() {
   const money = (value: number) => formatCurrencyExact(value, state.currency);
 
   return (
-    <div className="space-y-6" data-testid="skins-panel">
+    <div className="space-y-8" data-testid="skins-panel">
       {error && (
         <p className="rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm text-red-700 dark:text-red-400" role="alert">
           {error}
@@ -167,7 +169,7 @@ export function SkinsPanel() {
                 CS2 skins
               </p>
               <p className="text-sm text-muted-foreground">
-                Track what you own, Steam Market prices, and how your inventory is doing.
+                Inventory value, mix, concentration, and Steam Market marks in one place.
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -218,117 +220,176 @@ export function SkinsPanel() {
       {state.holdings.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Add a skin manually or sync a public Steam inventory to see your CS2 portfolio value.
+            Add a skin manually or sync a public Steam inventory to unlock portfolio insights.
           </CardContent>
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Card>
-              <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Value</CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tabular-nums" data-testid="skins-value">{money(state.summary.value)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Paid in</CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tabular-nums">{money(state.summary.cost)}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Gain / loss</CardHeader>
-              <CardContent>
-                <p className={`text-2xl font-bold tabular-nums ${gainClass(state.summary.gain)}`}>{money(state.summary.gain)}</p>
-                {state.summary.gainPercent !== null && (
-                  <p className={`text-xs ${gainClass(state.summary.gain)}`}>{signedPct(state.summary.gainPercent)}</p>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Items</CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold tabular-nums">{state.summary.quantity}</p>
-                <p className="text-xs text-muted-foreground">{state.summary.items} unique</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {state.lastPriceUpdate && (
-            <p className="text-xs text-muted-foreground">
-              Steam Market prices updated {new Date(state.lastPriceUpdate).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}.
-              Prices are lowest listing estimates and can move quickly.
-            </p>
-          )}
-
-          <Card>
-            <CardContent className="divide-y p-0">
-              {state.holdings.map((skin) => (
-                <div key={skin.id} className="flex items-center gap-3 px-4 py-3" data-testid="skin-row">
-                  {skin.iconUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={skin.iconUrl} alt="" className="size-10 shrink-0 rounded object-contain" />
-                  ) : (
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted">
-                      <Crosshair className="size-4 text-muted-foreground" />
-                    </div>
+          <section className="space-y-3" aria-label="Portfolio snapshot">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              <Card>
+                <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Value</CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tabular-nums" data-testid="skins-value">
+                    {money(state.summary.value)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {state.summary.livePriced}/{state.summary.items} live-priced
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Paid in</CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tabular-nums">{money(state.summary.cost)}</p>
+                  {state.summary.missingCost > 0 && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      {state.summary.missingCost} missing cost
+                    </p>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{skin.name}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                      {skin.exterior && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{skin.exterior}</Badge>}
-                      <span>×{skin.quantity}</span>
-                      <span>
-                        {money(skin.price)} · {SOURCE_LABEL[skin.priceSource]}
-                      </span>
-                      <span>{skin.weight.toFixed(0)}% of skins</span>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Gain / loss</CardHeader>
+                <CardContent>
+                  <p className={`text-2xl font-bold tabular-nums ${gainClass(state.summary.gain)}`}>
+                    {money(state.summary.gain)}
+                  </p>
+                  {state.summary.gainPercent !== null && (
+                    <p className={`text-xs ${gainClass(state.summary.gain)}`}>
+                      {signedPct(state.summary.gainPercent)}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Steam net</CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tabular-nums">{money(state.summary.steamNet)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    After ~15% fees (−{money(state.summary.steamFee)})
+                  </p>
+                </CardContent>
+              </Card>
+              <Card className="col-span-2 lg:col-span-1">
+                <CardHeader className="pb-1 text-xs uppercase tracking-wider text-muted-foreground">Items</CardHeader>
+                <CardContent>
+                  <p className="text-2xl font-bold tabular-nums">{state.summary.quantity}</p>
+                  <p className="text-xs text-muted-foreground">{state.summary.items} unique</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            {state.lastPriceUpdate && (
+              <p className="text-xs text-muted-foreground">
+                Steam Market prices updated{" "}
+                {new Date(state.lastPriceUpdate).toLocaleTimeString("en-GB", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                . Lowest listing estimates can move quickly.
+              </p>
+            )}
+          </section>
+
+          <SkinsWarnings state={state} />
+          <SkinsMixCard state={state} />
+          <SkinsConcentrationCard state={state} />
+          <SkinsMoversCard state={state} />
+          <SkinsStressCard state={state} />
+
+          <section className="space-y-3" aria-label="Holdings">
+            <SectionTitle icon={<Crosshair className="size-4" />} title="Holdings" />
+            <Card>
+              <CardContent className="divide-y p-0">
+                {state.holdings
+                  .slice()
+                  .sort((a, b) => b.value - a.value)
+                  .map((skin) => (
+                    <div key={skin.id} className="flex items-center gap-3 px-4 py-3" data-testid="skin-row">
+                      {skin.iconUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={skin.iconUrl} alt="" className="size-10 shrink-0 rounded object-contain" />
+                      ) : (
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded bg-muted">
+                          <Crosshair className="size-4 text-muted-foreground" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{skin.name}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                            {skin.category}
+                          </Badge>
+                          {skin.exterior && (
+                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                              {skin.exterior}
+                            </Badge>
+                          )}
+                          {skin.isStatTrak && (
+                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                              StatTrak
+                            </Badge>
+                          )}
+                          <span>×{skin.quantity}</span>
+                          <span>
+                            {money(skin.price)} · {SOURCE_LABEL[skin.priceSource]}
+                          </span>
+                          {skin.volume !== null && <span>Vol {skin.volume}</span>}
+                          <span>{skin.weight.toFixed(0)}% of skins</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-semibold tabular-nums">{money(skin.value)}</p>
+                        {skin.gainPercent !== null ? (
+                          <p className={`text-xs tabular-nums ${gainClass(skin.gain)}`}>
+                            {signedPct(skin.gainPercent)}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">No cost set</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground"
+                          aria-label={`Edit ${skin.name}`}
+                          onClick={() => {
+                            setEditing(skin);
+                            setEdit({
+                              quantity: String(skin.quantity),
+                              avgCost: String(skin.avgCost),
+                              manualPrice: skin.manualPrice === null ? "" : String(skin.manualPrice),
+                            });
+                          }}
+                        >
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-muted-foreground"
+                          disabled={busy}
+                          aria-label={`Delete ${skin.name}`}
+                          onClick={() => void call(`/api/skins/holdings/${skin.id}`, "DELETE")}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{money(skin.value)}</p>
-                    {skin.gainPercent !== null && (
-                      <p className={`text-xs tabular-nums ${gainClass(skin.gain)}`}>{signedPct(skin.gainPercent)}</p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 text-muted-foreground"
-                      aria-label={`Edit ${skin.name}`}
-                      onClick={() => {
-                        setEditing(skin);
-                        setEdit({
-                          quantity: String(skin.quantity),
-                          avgCost: String(skin.avgCost),
-                          manualPrice: skin.manualPrice === null ? "" : String(skin.manualPrice),
-                        });
-                      }}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 text-muted-foreground"
-                      disabled={busy}
-                      aria-label={`Delete ${skin.name}`}
-                      onClick={() => void call(`/api/skins/holdings/${skin.id}`, "DELETE")}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+                  ))}
+              </CardContent>
+            </Card>
+          </section>
         </>
       )}
 
       <p className="text-xs text-muted-foreground">
-        Skin values come from the Steam Community Market and are for personal tracking only. They are not offers to buy or sell.
+        Skin values come from the Steam Community Market and are for personal tracking only. Steam
+        net assumes the usual ~15% market fee. Figures are not offers to buy or sell.
       </p>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
@@ -342,7 +403,11 @@ export function SkinsPanel() {
               <Label>Start from a common skin</Label>
               <Select value={form.idea} onValueChange={(v) => v && pickIdea(v)}>
                 <SelectTrigger className="w-full" aria-label="Common skins">
-                  <SelectValue>{form.idea === "custom" ? "Something else" : SKIN_IDEAS.find((s) => s.marketHashName === form.idea)?.name}</SelectValue>
+                  <SelectValue>
+                    {form.idea === "custom"
+                      ? "Something else"
+                      : SKIN_IDEAS.find((s) => s.marketHashName === form.idea)?.name}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="custom">Something else</SelectItem>
@@ -368,19 +433,45 @@ export function SkinsPanel() {
             <div className="grid grid-cols-3 gap-3">
               <div className="min-w-0 space-y-1">
                 <Label htmlFor="skin-qty">Quantity</Label>
-                <Input id="skin-qty" type="number" min="1" step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} aria-label="Skin quantity" />
+                <Input
+                  id="skin-qty"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  aria-label="Skin quantity"
+                />
               </div>
               <div className="min-w-0 space-y-1">
                 <Label htmlFor="skin-cost">Paid (£)</Label>
-                <Input id="skin-cost" type="number" min="0" step="any" value={form.avgCost} onChange={(e) => setForm({ ...form, avgCost: e.target.value })} aria-label="Skin cost" />
+                <Input
+                  id="skin-cost"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.avgCost}
+                  onChange={(e) => setForm({ ...form, avgCost: e.target.value })}
+                  aria-label="Skin cost"
+                />
               </div>
               <div className="min-w-0 space-y-1">
                 <Label htmlFor="skin-manual">Your price (£)</Label>
-                <Input id="skin-manual" type="number" min="0" step="any" value={form.manualPrice} onChange={(e) => setForm({ ...form, manualPrice: e.target.value })} aria-label="Manual skin price" />
+                <Input
+                  id="skin-manual"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.manualPrice}
+                  onChange={(e) => setForm({ ...form, manualPrice: e.target.value })}
+                  aria-label="Manual skin price"
+                />
               </div>
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={busy || !form.marketHashName.trim()}>Add skin</Button>
+              <Button type="submit" disabled={busy || !form.marketHashName.trim()}>
+                Add skin
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -395,18 +486,41 @@ export function SkinsPanel() {
           <form onSubmit={(e) => void submitEdit(e)} className="grid grid-cols-3 gap-3">
             <div className="min-w-0 space-y-1">
               <Label>Quantity</Label>
-              <Input type="number" min="1" step="1" value={edit.quantity} onChange={(e) => setEdit({ ...edit, quantity: e.target.value })} aria-label="Edit skin quantity" />
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                value={edit.quantity}
+                onChange={(e) => setEdit({ ...edit, quantity: e.target.value })}
+                aria-label="Edit skin quantity"
+              />
             </div>
             <div className="min-w-0 space-y-1">
               <Label>Paid (£)</Label>
-              <Input type="number" min="0" step="any" value={edit.avgCost} onChange={(e) => setEdit({ ...edit, avgCost: e.target.value })} aria-label="Edit skin cost" />
+              <Input
+                type="number"
+                min="0"
+                step="any"
+                value={edit.avgCost}
+                onChange={(e) => setEdit({ ...edit, avgCost: e.target.value })}
+                aria-label="Edit skin cost"
+              />
             </div>
             <div className="min-w-0 space-y-1">
               <Label>Your price (£)</Label>
-              <Input type="number" min="0" step="any" value={edit.manualPrice} onChange={(e) => setEdit({ ...edit, manualPrice: e.target.value })} aria-label="Edit manual skin price" />
+              <Input
+                type="number"
+                min="0"
+                step="any"
+                value={edit.manualPrice}
+                onChange={(e) => setEdit({ ...edit, manualPrice: e.target.value })}
+                aria-label="Edit manual skin price"
+              />
             </div>
             <DialogFooter className="col-span-3">
-              <Button type="submit" disabled={busy}>Save</Button>
+              <Button type="submit" disabled={busy}>
+                Save
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

@@ -3,9 +3,16 @@ import { sql } from "../db";
 import type { CurrencyCode } from "../types";
 import { extractSteamId, fetchSteamInventory } from "./inventory";
 import { exteriorFromHashName } from "./inventory";
-import { priceSkins, summarizeSkins, topHoldings } from "./portfolio";
+import { buildSkinAnalytics, priceSkins, summarizeSkins, topHoldings } from "./portfolio";
 import { fetchSteamPrice } from "./prices";
-import type { PricedSkin, SkinHolding, SkinProfile, SkinQuote, SkinSummary } from "./types";
+import type {
+  PricedSkin,
+  SkinAnalytics,
+  SkinHolding,
+  SkinProfile,
+  SkinQuote,
+  SkinSummary,
+} from "./types";
 
 const PRICE_TTL_MS = 45 * 60 * 1000;
 const MAX_REFRESH = 12;
@@ -15,6 +22,7 @@ export interface SkinsState {
   holdings: PricedSkin[];
   summary: SkinSummary;
   top: PricedSkin[];
+  analytics: SkinAnalytics;
   quotesEnabled: boolean;
   lastPriceUpdate: string | null;
   currency: CurrencyCode;
@@ -355,6 +363,7 @@ export async function buildSkinsState(ownerSub: string, currency: CurrencyCode):
     holdings: priced,
     summary: summarizeSkins(priced),
     top: topHoldings(priced),
+    analytics: buildSkinAnalytics(priced),
     quotesEnabled: true,
     lastPriceUpdate,
     currency,

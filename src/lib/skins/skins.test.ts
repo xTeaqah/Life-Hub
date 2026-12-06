@@ -8,7 +8,14 @@ import {
   sanitizeSteamInput,
   steamIdFromPartner,
 } from "./inventory";
-import { priceSkins, summarizeSkins } from "./portfolio";
+import { classifySkin } from "./classify";
+import {
+  buildSkinAnalytics,
+  concentrationWarnings,
+  priceSkins,
+  steamNetProceeds,
+  summarizeSkins,
+} from "./portfolio";
 import { parsePriceOverview, parseSteamMoney } from "./prices";
 import type { SkinHolding } from "./types";
 
@@ -108,6 +115,17 @@ describe("inventory parsing", () => {
   });
 });
 
+describe("skin classification", () => {
+  it("buckets weapons, knives, gloves and cases", () => {
+    expect(classifySkin("AK-47 | Redline (Field-Tested)").category).toBe("Rifles");
+    expect(classifySkin("USP-S | Kill Confirmed (Field-Tested)").category).toBe("Pistols");
+    expect(classifySkin("★ Karambit | Doppler (Factory New)").category).toBe("Knives");
+    expect(classifySkin("★ Sport Gloves | Pandora's Box (Minimal Wear)").category).toBe("Gloves");
+    expect(classifySkin("Fever Case").category).toBe("Cases");
+    expect(classifySkin("StatTrak™ AK-47 | Redline (Field-Tested)").isStatTrak).toBe(true);
+  });
+});
+
 describe("skin portfolio", () => {
   const holding = (over: Partial<SkinHolding> = {}): SkinHolding => ({
     id: crypto.randomUUID(),
@@ -146,8 +164,73 @@ describe("skin portfolio", () => {
     );
     expect(priced.find((p) => p.id === "a")?.priceSource).toBe("live");
     expect(priced.find((p) => p.id === "a")?.value).toBe(20);
+    expect(priced.find((p) => p.id === "a")?.category).toBe("Rifles");
     expect(priced.find((p) => p.id === "b")?.priceSource).toBe("manual");
     expect(priced.find((p) => p.id === "c")?.priceSource).toBe("cost");
-    expect(summarizeSkins(priced).value).toBe(25);
+    const summary = summarizeSkins(priced);
+    expect(summary.value).toBe(25);
+    expect(summary.steamNet).toBe(steamNetProceeds(25));
+    expect(summary.livePriced).toBe(1);
+  });
+
+  it("builds mix, concentration and stress analytics", () => {
+    const priced = priceSkins(
+      [
+        holding({
+          id: "knife",
+          marketHashName: "★ Karambit | Doppler (Factory New)",
+          name: "Karambit | Doppler",
+          exterior: "Factory New",
+          avgCost: 400,
+        }),
+        holding({ id: "ak", avgCost: 10 }),
+        holding({
+          id: "case",
+          marketHashName: "Fever Case",
+          name: "Fever Case",
+          exterior: "",
+          avgCost: 1,
+        }),
+      ],
+      [
+        {
+          marketHashName: "★ Karambit | Doppler (Factory New)",
+          lowestPrice: 800,
+          medianPrice: 790,
+          volume: 3,
+          currency: "GBP",
+          source: "steam",
+          fetchedAt: new Date().toISOString(),
+        },
+        {
+          marketHashName: "AK-47 | Redline (Field-Tested)",
+          lowestPrice: 20,
+          medianPrice: 19,
+          volume: 80,
+          currency: "GBP",
+          source: "steam",
+          fetchedAt: new Date().toISOString(),
+        },
+        {
+          marketHashName: "Fever Case",
+          lowestPrice: 0.8,
+          medianPrice: 0.75,
+          volume: 200,
+          currency: "GBP",
+          source: "steam",
+          fetchedAt: new Date().toISOString(),
+        },
+      ],
+    );
+
+    const analytics = buildSkinAnalytics(priced);
+    expect(analytics.byCategory[0]?.key).toBe("Knives");
+    expect(analytics.byExterior.some((slice) => slice.key === "Factory New")).toBe(true);
+    expect(analytics.concentration).toBeGreaterThan(90);
+    expect(analytics.winners[0]?.id).toBe("knife");
+    expect(analytics.stress).toHaveLength(3);
+    expect(concentrationWarnings(priced).some((w) => /Karambit|Knives|thinly/i.test(w.title))).toBe(
+      true,
+    );
   });
 });

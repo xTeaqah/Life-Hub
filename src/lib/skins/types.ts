@@ -1,3 +1,7 @@
+import type { SkinCategory } from "./classify";
+
+export type { SkinCategory, SkinClassification } from "./classify";
+
 export const EXTERIORS = [
   "Factory New",
   "Minimal Wear",
@@ -44,6 +48,14 @@ export interface PricedSkin extends SkinHolding {
   gain: number;
   gainPercent: number | null;
   weight: number;
+  category: SkinCategory;
+  weapon: string;
+  finish: string;
+  isStatTrak: boolean;
+  isSouvenir: boolean;
+  isSpecial: boolean;
+  volume: number | null;
+  medianPrice: number | null;
 }
 
 export interface SkinSummary {
@@ -53,6 +65,44 @@ export interface SkinSummary {
   gainPercent: number | null;
   items: number;
   quantity: number;
+  /** Approximate cash if sold on Steam Market after ~15% fees. */
+  steamNet: number;
+  steamFee: number;
+  livePriced: number;
+  missingCost: number;
+  untradableValue: number;
+}
+
+export interface SkinSlice {
+  key: string;
+  value: number;
+  weight: number;
+  items: number;
+}
+
+export interface SkinWarning {
+  level: "info" | "warn" | "high";
+  title: string;
+  detail: string;
+}
+
+export interface SkinStressRow {
+  label: string;
+  dropPercent: number;
+  value: number;
+  steamNet: number;
+  vsCost: number;
+}
+
+export interface SkinAnalytics {
+  byCategory: SkinSlice[];
+  byExterior: SkinSlice[];
+  byWeapon: SkinSlice[];
+  warnings: SkinWarning[];
+  winners: PricedSkin[];
+  losers: PricedSkin[];
+  stress: SkinStressRow[];
+  concentration: number;
 }
 
 export interface SkinProfile {
