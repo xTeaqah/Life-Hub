@@ -18,7 +18,7 @@ export const holdingPatchSchema = z.object({
 });
 
 export const steamSchema = z.object({
-  steamId: z.string().trim().min(1).max(200),
+  steamId: z.string().trim().min(1).max(500),
 });
 
 export const idSchema = z.object({

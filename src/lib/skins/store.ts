@@ -100,7 +100,10 @@ export async function loadSkinProfile(ownerSub: string): Promise<SkinProfile> {
 }
 
 export async function saveSteamId(ownerSub: string, steamIdInput: string): Promise<SkinProfile> {
-  const steamId = extractSteamId(steamIdInput) ?? steamIdInput.trim();
+  const steamId = extractSteamId(steamIdInput);
+  if (!steamId) {
+    throw new Error("Enter a Steam trade URL, SteamID64, or profile link.");
+  }
   await sql(
     `insert into skin_profile (owner_sub, steam_id, steam_label, updated_at)
      values ($1, $2, $3, now())
@@ -255,9 +258,18 @@ export async function syncSteamInventory(
   ownerSub: string,
   steamIdInput: string,
 ): Promise<{ added: number; total: number; error?: string; profile: SkinProfile }> {
-  const profile = await saveSteamId(ownerSub, steamIdInput);
-  const steamId = profile.steamId;
-  const result = await fetchSteamInventory(steamId);
+  let profile: SkinProfile;
+  try {
+    profile = await saveSteamId(ownerSub, steamIdInput);
+  } catch (err) {
+    return {
+      added: 0,
+      total: 0,
+      error: err instanceof Error ? err.message : "Enter a Steam trade URL, SteamID64, or profile link.",
+      profile: await loadSkinProfile(ownerSub),
+    };
+  }
+  const result = await fetchSteamInventory(profile.steamId);
   if (result.error) return { added: 0, total: 0, error: result.error, profile };
 
   const existing = await listHoldings(ownerSub);

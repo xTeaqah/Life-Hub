@@ -4,19 +4,45 @@ import {
   extractSteamId,
   isSteamId64,
   parseInventory,
+  partnerFromTradeUrl,
+  sanitizeSteamInput,
+  steamIdFromPartner,
 } from "./inventory";
 import { priceSkins, summarizeSkins } from "./portfolio";
 import { parsePriceOverview, parseSteamMoney } from "./prices";
 import type { SkinHolding } from "./types";
 
 describe("steam helpers", () => {
-  it("parses SteamID64 from raw ids and profile links", () => {
+  it("parses SteamID64 from raw ids, profile links and trade URLs", () => {
     expect(isSteamId64("76561198034397570")).toBe(true);
     expect(extractSteamId("76561198034397570")).toBe("76561198034397570");
     expect(
       extractSteamId("https://steamcommunity.com/profiles/76561198034397570/inventory"),
     ).toBe("76561198034397570");
+    expect(partnerFromTradeUrl("https://steamcommunity.com/tradeoffer/new/?partner=74131842&token=AbCdEf")).toBe(
+      "74131842",
+    );
+    expect(steamIdFromPartner("74131842")).toBe("76561198034397570");
+    expect(
+      extractSteamId("https://steamcommunity.com/tradeoffer/new/?partner=74131842&token=AbCdEf"),
+    ).toBe("76561198034397570");
+    expect(extractSteamId("partner=74131842&token=AbCdEf")).toBe("76561198034397570");
+    expect(
+      extractSteamId(
+        '"https://steamcommunity.com/tradeoffer/new/?partner=74131842&amp;token=AbCdEf"',
+      ),
+    ).toBe("76561198034397570");
+    expect(sanitizeSteamInput("  &amp;partner=1  ")).toBe("&partner=1");
     expect(extractSteamId("not-an-id")).toBeNull();
+  });
+
+  it("maps Steam HTTP failures to clear sync errors", async () => {
+    const { fetchSteamInventory } = await import("./inventory");
+    const result = await fetchSteamInventory("76561198034397570", async () =>
+      new Response("null", { status: 400 }),
+    );
+    expect(result.items).toEqual([]);
+    expect(result.error).toMatch(/Public/i);
   });
 
   it("reads exterior from a market hash name", () => {

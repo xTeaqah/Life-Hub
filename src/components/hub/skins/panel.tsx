@@ -72,10 +72,17 @@ export function SkinsPanel() {
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      const data = (await res.json().catch(() => null)) as (SkinsState & { error?: string; sync?: { added: number; total: number } }) | null;
-      if (!res.ok || !data) throw new Error(data?.error ?? "Something went wrong. Please try again.");
-      setState(data);
-      if (data.profile?.steamId) setSteamId(data.profile.steamLabel || data.profile.steamId);
+      const data = (await res.json().catch(() => null)) as
+        | (SkinsState & { error?: string; sync?: { added: number; total: number } })
+        | null;
+      if (data && "holdings" in data) {
+        setState(data);
+        if (data.profile?.steamId) setSteamId(data.profile.steamLabel || data.profile.steamId);
+      }
+      if (!res.ok || !data) {
+        throw new Error(data?.error ?? `Request failed (${res.status})`);
+      }
+      if (data.error) throw new Error(data.error);
       return data;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -190,11 +197,11 @@ export function SkinsPanel() {
                 id="steam-id"
                 value={steamId}
                 onChange={(e) => setSteamId(e.target.value)}
-                placeholder="SteamID64 or steamcommunity.com/profiles/…"
-                aria-label="Steam ID"
+                placeholder="Trade URL, SteamID64, or profile link"
+                aria-label="Steam trade URL or ID"
               />
               <p className="text-[11px] text-muted-foreground">
-                Inventory must be Public. Synced skins start at £0 cost — edit each one with what you paid.
+                Paste your Steam trade URL. Inventory must be Public. Synced skins start at £0 cost — edit each one with what you paid.
                 {state.profile.lastSyncedAt
                   ? ` Last synced ${new Date(state.profile.lastSyncedAt).toLocaleString("en-GB")}.`
                   : ""}
