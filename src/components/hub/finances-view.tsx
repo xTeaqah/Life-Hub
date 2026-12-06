@@ -58,6 +58,7 @@ import {
 } from "@/lib/format";
 import type { HubSnapshot } from "@/lib/types";
 import { BillsCard, type BillPayload } from "@/components/hub/bills-card";
+import { ForexPanel } from "@/components/hub/forex/panel";
 import { InvestPanel } from "@/components/hub/invest/panel";
 import { SkinsPanel } from "@/components/hub/skins/panel";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
@@ -124,13 +125,14 @@ function SectionSwitch({
   value,
   onChange,
 }: {
-  value: "money" | "invest" | "skins";
-  onChange: (value: "money" | "invest" | "skins") => void;
+  value: "money" | "invest" | "skins" | "forex";
+  onChange: (value: "money" | "invest" | "skins" | "forex") => void;
 }) {
   const options = [
     { id: "money", label: "Money" },
     { id: "invest", label: "Invest" },
     { id: "skins", label: "Skins" },
+    { id: "forex", label: "Forex" },
   ] as const;
   return (
     <div role="tablist" aria-label="Finances section" className="inline-flex rounded-lg bg-muted p-1">
@@ -174,7 +176,7 @@ export function FinancesView({
   const { settings, today } = snapshot;
   const currency = settings.currency;
 
-  const [section, setSection] = useState<"money" | "invest" | "skins">("money");
+  const [section, setSection] = useState<"money" | "invest" | "skins" | "forex">("money");
   const [txFilter, setTxFilter] = useState<"all" | "income" | "expense" | "work">("all");
   const [txOpen, setTxOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -311,6 +313,23 @@ export function FinancesView({
           <SectionSwitch value={section} onChange={setSection} />
         </div>
         <SkinsPanel />
+      </div>
+    );
+  }
+
+  if (section === "forex") {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Forex</h1>
+            <p className="text-sm text-muted-foreground">
+              Paper funding and a rules bot that auto-trades major FX pairs.
+            </p>
+          </div>
+          <SectionSwitch value={section} onChange={setSection} />
+        </div>
+        <ForexPanel />
       </div>
     );
   }
