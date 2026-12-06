@@ -14,17 +14,42 @@ export interface InventoryItem {
 export type InventoryFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
 const STEAM_ID_RE = /^7656119\d{10}$/;
+/** SteamID64 = accountId (partner) + this constant. */
+const STEAM_ACCOUNT_OFFSET = BigInt("76561197960265728");
 
 export function isSteamId64(value: string): boolean {
   return STEAM_ID_RE.test(value.trim());
 }
 
-/** Accept a raw SteamID64 or a profile / inventory URL and return the ID when possible. */
+/** Convert a trade-URL partner / account id into SteamID64. */
+export function steamIdFromPartner(partner: string | number): string | null {
+  const accountId = typeof partner === "number" ? partner : Number(String(partner).trim());
+  if (!Number.isInteger(accountId) || accountId <= 0) return null;
+  return String(BigInt(accountId) + STEAM_ACCOUNT_OFFSET);
+}
+
+/** Pull the partner id out of a Steam trade URL or query string. */
+export function partnerFromTradeUrl(input: string): string | null {
+  const trimmed = input.trim();
+  try {
+    const url = new URL(trimmed.includes("://") ? trimmed : `https://steamcommunity.com/?${trimmed.replace(/^\?/, "")}`);
+    const partner = url.searchParams.get("partner");
+    if (partner && /^\d+$/.test(partner)) return partner;
+  } catch {
+    // fall through to a looser match
+  }
+  const match = trimmed.match(/[?&]partner=(\d+)/i);
+  return match?.[1] ?? null;
+}
+
+/** Accept SteamID64, profile link, or trade URL and return SteamID64 when possible. */
 export function extractSteamId(input: string): string | null {
   const trimmed = input.trim();
   if (isSteamId64(trimmed)) return trimmed;
   const fromProfiles = trimmed.match(/steamcommunity\.com\/profiles\/(7656119\d{10})/i);
   if (fromProfiles?.[1]) return fromProfiles[1];
+  const partner = partnerFromTradeUrl(trimmed);
+  if (partner) return steamIdFromPartner(partner);
   const bare = trimmed.match(/(7656119\d{10})/);
   return bare?.[1] ?? null;
 }
@@ -94,7 +119,12 @@ export async function fetchSteamInventory(
   fetcher: InventoryFetcher = (url, init) => fetch(url, init),
 ): Promise<{ items: InventoryItem[]; error?: string }> {
   const id = extractSteamId(steamId);
-  if (!id) return { items: [], error: "Enter a SteamID64 or a steamcommunity.com/profiles/… link." };
+  if (!id) {
+    return {
+      items: [],
+      error: "Enter a Steam trade URL, SteamID64, or steamcommunity.com/profiles/… link.",
+    };
+  }
 
   try {
     const response = await fetcher(
