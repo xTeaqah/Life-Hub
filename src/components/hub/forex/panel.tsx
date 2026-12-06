@@ -6,6 +6,7 @@ import {
   Bot,
   CandlestickChart,
   Info,
+  Lightbulb,
   ListOrdered,
   Pause,
   Play,
@@ -137,9 +138,9 @@ export function ForexPanel() {
           <p className="flex gap-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              This is <strong className="font-medium text-foreground">paper trading only</strong> —
-              no real broker, no live deposits, no regulated advice. Quotes use Twelve Data when
-              configured, otherwise a demo feed. A real auto-trader needs a licensed broker account.
+              Paper desk only — Life Hub never holds your money. Advised trades and the bot are
+              educational signals for this simulated account, not regulated advice. Live money would
+              need your own broker account plus API keys (e.g. OANDA / IG) so orders go there, not here.
             </span>
           </p>
         </CardContent>
@@ -320,6 +321,78 @@ export function ForexPanel() {
                 Last tick: opened {state.lastTick.opened}, closed {state.lastTick.closed}
                 {state.lastTick.skipped ? ` · ${state.lastTick.skipped}` : ""}
               </p>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="space-y-3" aria-label="Advised trades">
+        <SectionTitle icon={<Lightbulb className="size-4" />} title="Advised trades">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1.5"
+            disabled={busy}
+            onClick={() => void call("/api/forex/tick", "POST")}
+          >
+            <RefreshCw className="size-3.5" />
+            Refresh
+          </Button>
+        </SectionTitle>
+        <Card>
+          <CardContent className="space-y-3 pt-4">
+            <p className="text-sm text-muted-foreground">
+              Setups from your current strategy. Take one on the paper desk, or copy the levels into
+              your own broker if you trade live elsewhere.
+            </p>
+            {state.advice.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                No clear setup right now. Try another strategy or refresh after prices move.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {state.advice.map((advice) => (
+                  <div
+                    key={`${advice.pair}-${advice.side}`}
+                    className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    data-testid="forex-advice"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold">{advice.pair}</p>
+                        <Badge variant={advice.side === "long" ? "default" : "secondary"}>
+                          {advice.side === "long" ? "Buy / long" : "Sell / short"}
+                        </Badge>
+                        {advice.changePercent !== null && (
+                          <span className={`text-xs tabular-nums ${gainClass(advice.changePercent)}`}>
+                            {advice.changePercent > 0 ? "+" : ""}
+                            {advice.changePercent.toFixed(2)}%
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground">{advice.reason}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Entry {advice.entryPrice} · stop {advice.stopLoss.toFixed(advice.pair.includes("JPY") ? 3 : 5)} ·
+                        take {advice.takeProfit.toFixed(advice.pair.includes("JPY") ? 3 : 5)} · size ~
+                        {money(advice.suggestedNotional)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      className="shrink-0"
+                      disabled={busy || advice.alreadyOpen || !advice.canAfford}
+                      onClick={() => void call("/api/forex/advice", "POST", { pair: advice.pair })}
+                    >
+                      {advice.alreadyOpen
+                        ? "Already open"
+                        : !advice.canAfford
+                          ? "Need cash"
+                          : "Take on paper"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>

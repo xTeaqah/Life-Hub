@@ -119,6 +119,19 @@ export function shouldCloseAtMark(
   return null;
 }
 
+/** Rank all current signals (including pairs already open) by |change|. */
+export function listSignals(
+  strategy: ForexStrategy,
+  quotes: ForexQuote[],
+): { quote: ForexQuote; signal: Signal }[] {
+  return [...quotes]
+    .map((quote) => ({ quote, signal: signalForQuote(strategy, quote) }))
+    .filter((row): row is { quote: ForexQuote; signal: Signal } => row.signal !== null)
+    .sort(
+      (a, b) => Math.abs(b.quote.changePercent ?? 0) - Math.abs(a.quote.changePercent ?? 0),
+    );
+}
+
 /** Pick signals for pairs we are not already in, strongest |change| first. */
 export function pickSignals(
   strategy: ForexStrategy,
@@ -127,14 +140,10 @@ export function pickSignals(
   slots: number,
 ): Signal[] {
   if (slots <= 0) return [];
-  const ranked = [...quotes]
-    .filter((quote) => !openPairs.has(quote.pair))
-    .map((quote) => ({ quote, signal: signalForQuote(strategy, quote) }))
-    .filter((row): row is { quote: ForexQuote; signal: Signal } => row.signal !== null)
-    .sort(
-      (a, b) => Math.abs(b.quote.changePercent ?? 0) - Math.abs(a.quote.changePercent ?? 0),
-    );
-  return ranked.slice(0, slots).map((row) => row.signal);
+  return listSignals(strategy, quotes)
+    .filter((row) => !openPairs.has(row.signal.pair))
+    .slice(0, slots)
+    .map((row) => row.signal);
 }
 
 export function sizeNotional(equity: number, riskPercent: number, openCount: number): number {

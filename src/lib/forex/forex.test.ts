@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  listSignals,
   pickSignals,
   positionPnl,
   shouldCloseAtMark,
@@ -46,6 +47,13 @@ describe("forex bot math", () => {
     const quotes = FOREX_DEMO_QUOTES();
     const signals = pickSignals("momentum", quotes, new Set(["EUR/USD"]), 2);
     expect(signals.every((signal) => signal.pair !== "EUR/USD")).toBe(true);
+  });
+
+  it("lists advice-ready signals including open pairs", () => {
+    const quotes = FOREX_DEMO_QUOTES();
+    const listed = listSignals("momentum", quotes);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed[0]?.signal.pair).toBeTruthy();
   });
 });
 

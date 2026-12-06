@@ -98,3 +98,17 @@ export interface ForexTickResult {
   opened: number;
   skipped: string | null;
 }
+
+/** Strategy suggestion the user can take manually (paper desk). */
+export interface ForexAdvice {
+  pair: ForexPair;
+  side: ForexSide;
+  reason: string;
+  entryPrice: number;
+  stopLoss: number;
+  takeProfit: number;
+  suggestedNotional: number;
+  changePercent: number | null;
+  alreadyOpen: boolean;
+  canAfford: boolean;
+}

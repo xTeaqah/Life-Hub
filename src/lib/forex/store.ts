@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { sql } from "../db";
 import {
+  listSignals,
   markPosition,
   pickSignals,
   positionPnl,
@@ -11,6 +12,7 @@ import {
 import { fetchAllForexQuotes } from "./quotes";
 import type {
   ForexAccount,
+  ForexAdvice,
   ForexBotSettings,
   ForexEquityPoint,
   ForexPair,
@@ -504,6 +506,75 @@ export async function runBotTick(ownerSub: string): Promise<ForexTickResult> {
   return { closed, opened, skipped };
 }
 
+function buildAdviceList(
+  strategy: ForexStrategy,
+  riskPercent: number,
+  quotes: ForexQuote[],
+  openPositions: ForexPosition[],
+  cash: number,
+  equity: number,
+): ForexAdvice[] {
+  const openPairs = new Set(openPositions.map((position) => position.pair));
+  const openCount = openPositions.length;
+  return listSignals(strategy, quotes).map(({ quote, signal }) => {
+    const levels = stopTakePrices(signal.side, quote.price, signal.stopPct, signal.takePct);
+    const suggestedNotional = Math.min(
+      cash * 0.95,
+      sizeNotional(equity, riskPercent, openCount),
+    );
+    return {
+      pair: signal.pair,
+      side: signal.side,
+      reason: signal.reason,
+      entryPrice: quote.price,
+      stopLoss: levels.stopLoss,
+      takeProfit: levels.takeProfit,
+      suggestedNotional: Math.round(suggestedNotional * 100) / 100,
+      changePercent: quote.changePercent,
+      alreadyOpen: openPairs.has(signal.pair),
+      canAfford: suggestedNotional >= 10 && cash >= suggestedNotional,
+    };
+  });
+}
+
+export async function takeAdvice(
+  ownerSub: string,
+  pair: ForexPair,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await ensureAccount(ownerSub);
+  const bot = await loadBotRow(ownerSub);
+  const quotes = await refreshForexQuotes();
+  const quote = quotes.find((row) => row.pair === pair);
+  if (!quote) return { ok: false, error: "No quote for that pair right now." };
+
+  const positions = (await listPositions(ownerSub, quotes)).filter((p) => p.status === "open");
+  if (positions.some((p) => p.pair === pair)) {
+    return { ok: false, error: "You already have that pair open." };
+  }
+  if (positions.length >= Number(bot.max_positions)) {
+    return { ok: false, error: "At max open positions — close one first." };
+  }
+
+  const signal = listSignals(bot.strategy as ForexStrategy, quotes).find((row) => row.signal.pair === pair)?.signal;
+  if (!signal) return { ok: false, error: "That setup is no longer active. Refresh advice." };
+
+  const account = await loadAccountRow(ownerSub);
+  const cash = num(account.cash_balance);
+  const openPnl = positions.reduce((sum, p) => sum + (p.unrealizedPnl ?? 0), 0);
+  const equity = cash + openPnl;
+  const notional = Math.min(cash * 0.95, sizeNotional(equity, num(bot.risk_percent), positions.length));
+  if (notional < 10) return { ok: false, error: "Need more free cash to take this trade." };
+
+  const opened = await openPosition(ownerSub, signal, quote, notional);
+  if (!opened) return { ok: false, error: "Could not reserve cash for that trade." };
+
+  const finalOpen = (await listPositions(ownerSub, quotes)).filter((p) => p.status === "open");
+  const finalAccount = await loadAccountRow(ownerSub);
+  const finalPnl = finalOpen.reduce((sum, p) => sum + (p.unrealizedPnl ?? 0), 0);
+  await snapshotEquity(ownerSub, num(finalAccount.cash_balance), finalPnl);
+  return { ok: true };
+}
+
 export interface ForexState {
   account: ForexAccount;
   bot: ForexBotSettings;
@@ -512,6 +583,7 @@ export interface ForexState {
   openPositions: ForexPosition[];
   trades: ForexTrade[];
   equity: ForexEquityPoint[];
+  advice: ForexAdvice[];
   lastTick: ForexTickResult | null;
   quotesLive: boolean;
 }
@@ -535,14 +607,18 @@ export async function buildForexState(
   const openPositions = positions.filter((p) => p.status === "open");
   const openPnl = openPositions.reduce((sum, p) => sum + (p.unrealizedPnl ?? 0), 0);
   const cash = num(accountRow.cash_balance);
+  const equityValue = Math.round((cash + openPnl) * 100) / 100;
   const realizedClosed = positions
     .filter((p) => p.status === "closed")
     .reduce((sum, p) => sum + (p.realizedPnl ?? 0), 0);
+  const strategy = botRow.strategy as ForexStrategy;
+  const riskPercent = num(botRow.risk_percent);
+  const advice = buildAdviceList(strategy, riskPercent, quotes, openPositions, cash, equityValue);
 
   return {
     account: {
       cash,
-      equity: Math.round((cash + openPnl) * 100) / 100,
+      equity: equityValue,
       openPnl: Math.round(openPnl * 100) / 100,
       totalFunded: num(accountRow.total_funded),
       totalWithdrawn: num(accountRow.total_withdrawn),
@@ -550,8 +626,8 @@ export async function buildForexState(
     },
     bot: {
       enabled: botRow.enabled,
-      strategy: botRow.strategy as ForexStrategy,
-      riskPercent: num(botRow.risk_percent),
+      strategy,
+      riskPercent,
       maxPositions: Number(botRow.max_positions),
       lastTickAt: botRow.last_tick_at ? new Date(botRow.last_tick_at).toISOString() : null,
     },
@@ -560,6 +636,7 @@ export async function buildForexState(
     openPositions,
     trades,
     equity,
+    advice,
     lastTick,
     quotesLive: quotes.some((quote) => quote.source === "twelve"),
   };
