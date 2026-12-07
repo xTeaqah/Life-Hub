@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { sql } from "./db";
 import { calculateEstimated1RM, daysAgoISO } from "./format";
 import type { RoutineExercise } from "./types";
+import { computeSessionEarnings } from "./work-pay";
 
 export async function ensureUserInitialized(
   ownerSub: string,
@@ -72,7 +73,7 @@ export async function seedSampleDataForUser(ownerSub: string): Promise<void> {
     const id = crypto.randomUUID();
     const clockInDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - s.daysAgo, s.startHour, 15, 0);
     const clockOutDate = new Date(clockInDate.getTime() + s.durationMin * 60_000);
-    const earnings = Math.round((s.durationMin / 60) * s.rate * 100) / 100;
+    const earnings = computeSessionEarnings(s.durationMin, s.rate).earnings;
     const txDate = daysAgoISO(s.daysAgo, now);
 
     await sql(

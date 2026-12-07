@@ -4,6 +4,7 @@ import { jsonPrivate, requireViewer } from "@/lib/auth";
 import { num, sql } from "@/lib/db";
 import { toISODate } from "@/lib/format";
 import { loadHubSnapshot } from "@/lib/snapshot";
+import { computeSessionEarnings } from "@/lib/work-pay";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +96,7 @@ export async function POST(request: Request) {
       Math.round((clockOut.getTime() - clockIn.getTime()) / 60_000),
     );
     const rate = num(row.hourly_rate);
-    const earnings = Math.round((elapsedMinutes / 60) * rate * 100) / 100;
+    const pay = computeSessionEarnings(elapsedMinutes, rate);
     const finalNotes = data.notes !== undefined ? data.notes : String(row.notes ?? "");
 
     await sql(
@@ -105,7 +106,7 @@ export async function POST(request: Request) {
       [
         clockOut.toISOString(),
         elapsedMinutes,
-        earnings,
+        pay.earnings,
         finalNotes,
         data.sessionId,
         viewer.ownerSub,
@@ -115,8 +116,9 @@ export async function POST(request: Request) {
     const client = String(row.client ?? "General");
     const project = String(row.project ?? "");
     const desc = project ? `${client} — ${project}` : client;
+    const incomeDesc = pay.longShift ? `${desc} (incl. £50 long-shift bonus)` : desc;
 
-    if (earnings > 0) {
+    if (pay.earnings > 0) {
       await sql(
         `insert into finance_transactions (
           id, owner_sub, type, source, work_session_id, category, description, amount, tx_date, tax_deductible, is_sample
@@ -125,8 +127,8 @@ export async function POST(request: Request) {
           crypto.randomUUID(),
           viewer.ownerSub,
           data.sessionId,
-          desc,
-          earnings,
+          incomeDesc,
+          pay.earnings,
           toISODate(clockOut),
         ],
       );
@@ -135,8 +137,7 @@ export async function POST(request: Request) {
     const id = crypto.randomUUID();
     const clockIn = new Date(`${data.date}T12:00:00.000Z`);
     const clockOut = new Date(clockIn.getTime() + data.durationMinutes * 60_000);
-    const earnings =
-      Math.round((data.durationMinutes / 60) * data.hourlyRate * 100) / 100;
+    const pay = computeSessionEarnings(data.durationMinutes, data.hourlyRate);
 
     await sql(
       `insert into work_sessions (
@@ -152,17 +153,18 @@ export async function POST(request: Request) {
         clockIn.toISOString(),
         clockOut.toISOString(),
         data.durationMinutes,
-        earnings,
+        pay.earnings,
       ],
     );
 
     const desc = data.project ? `${data.client} — ${data.project}` : data.client;
-    if (earnings > 0) {
+    const incomeDesc = pay.longShift ? `${desc} (incl. £50 long-shift bonus)` : desc;
+    if (pay.earnings > 0) {
       await sql(
         `insert into finance_transactions (
           id, owner_sub, type, source, work_session_id, category, description, amount, tx_date, tax_deductible, is_sample
         ) values ($1, $2, 'income', 'work_session', $3, 'Work Income', $4, $5, $6, false, false)`,
-        [crypto.randomUUID(), viewer.ownerSub, id, desc, earnings, data.date],
+        [crypto.randomUUID(), viewer.ownerSub, id, incomeDesc, pay.earnings, data.date],
       );
     }
   }

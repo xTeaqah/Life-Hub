@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCurrency, formatCurrencyExact, formatElapsedTimer } from "@/lib/format";
 import type { UserSettings, WorkSession } from "@/lib/types";
+import { LONG_SHIFT_BONUS_GBP, computeSessionEarnings } from "@/lib/work-pay";
 
 interface TimeClockProps {
   settings: UserSettings;
@@ -37,7 +38,10 @@ export function TimeClock({
   onSaveSettings,
 }: TimeClockProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const liveEarned = active ? (elapsedSeconds / 3600) * active.hourlyRate : 0;
+  const livePay = active
+    ? computeSessionEarnings(Math.floor(elapsedSeconds / 60), active.hourlyRate)
+    : null;
+  const liveEarned = livePay?.earnings ?? 0;
 
   return (
     <Card className={active ? "border-indigo-500/40 bg-indigo-500/[0.04] shadow-sm" : "shadow-xs"}>
@@ -63,6 +67,7 @@ export function TimeClock({
                 <p className="mt-1 text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
                   +{formatCurrencyExact(liveEarned, settings.currency)} at{" "}
                   {formatCurrency(active.hourlyRate, settings.currency)}/hr
+                  {livePay?.longShift ? ` incl. £${LONG_SHIFT_BONUS_GBP} bonus` : ""}
                 </p>
               </>
             ) : (

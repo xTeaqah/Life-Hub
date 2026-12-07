@@ -33,6 +33,7 @@ import { computeHubAnalytics } from "@/lib/analytics";
 import { formatCurrencyExact, formatElapsedTimer } from "@/lib/format";
 import type { FoodProduct } from "@/lib/food";
 import type { HubSnapshot, RoutineExercise, UserSettings, WorkoutRoutine } from "@/lib/types";
+import { computeSessionEarnings } from "@/lib/work-pay";
 import { FinancesView } from "./finances-view";
 import { GymView } from "./gym-view";
 import { HealthView } from "./health-view";
@@ -756,7 +757,7 @@ export function LifeHubApp() {
 
   const activeShift = analytics.activeSession;
   const activeShiftEarned = activeShift
-    ? (elapsedSeconds / 3600) * activeShift.hourlyRate
+    ? computeSessionEarnings(Math.floor(elapsedSeconds / 60), activeShift.hourlyRate).earnings
     : 0;
 
   return (

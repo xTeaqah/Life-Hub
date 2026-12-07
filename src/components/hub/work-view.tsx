@@ -43,6 +43,12 @@ import { OwedCard } from "@/components/hub/owed-card";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 import { TimeClock } from "@/components/hub/time-clock";
 import type { HubSnapshot, UserSettings } from "@/lib/types";
+import {
+  LONG_SHIFT_BONUS_GBP,
+  LONG_SHIFT_HOURS,
+  computeSessionEarnings,
+} from "@/lib/work-pay";
+import { Badge } from "@/components/ui/badge";
 
 interface WorkViewProps {
   snapshot: HubSnapshot;
@@ -256,9 +262,16 @@ export function WorkView({
                             {s.notes && (
                               <p className="mt-0.5 truncate text-xs text-muted-foreground">{s.notes}</p>
                             )}
-                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                              {formatDuration(s.durationMinutes)} @{" "}
-                              {formatCurrency(s.hourlyRate, currency)}/hr
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                              <span>
+                                {formatDuration(s.durationMinutes)} @{" "}
+                                {formatCurrency(s.hourlyRate, currency)}/hr
+                              </span>
+                              {computeSessionEarnings(s.durationMinutes, s.hourlyRate).longShift && (
+                                <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                                  +£{LONG_SHIFT_BONUS_GBP} long shift
+                                </Badge>
+                              )}
                             </p>
                           </div>
                           <div className="flex items-center gap-3">
@@ -523,7 +536,8 @@ export function WorkView({
           <DialogHeader>
             <DialogTitle>Log Past Work Shift</DialogTitle>
             <DialogDescription>
-              Adds a completed shift and automatically creates the linked Work Income entry in Finances.
+              Adds a completed shift and the linked Work Income entry. Shifts of {LONG_SHIFT_HOURS}+
+              hours get a £{LONG_SHIFT_BONUS_GBP} bonus automatically.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleManualSubmit} className="space-y-3 pt-1">
