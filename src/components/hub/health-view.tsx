@@ -7,6 +7,7 @@ import {
   Dumbbell,
   Flame,
   HeartPulse,
+  History,
   Moon,
   Pill,
   Plus,
@@ -16,6 +17,8 @@ import {
   Utensils,
 } from "lucide-react";
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
   Line,
   LineChart,
@@ -48,8 +51,14 @@ import {
 } from "@/components/ui/select";
 import { BarcodeScannerDialog } from "@/components/hub/barcode-scanner-dialog";
 import type { HubAnalytics } from "@/lib/analytics";
-import { formatWeight } from "@/lib/format";
-import { type FoodProduct, macrosForGrams } from "@/lib/food";
+import { dayHeading, daysAgoISO, formatWeight } from "@/lib/format";
+import {
+  type AmountMode,
+  type FoodProduct,
+  defaultAmountMode,
+  gramsFromAmount,
+  macrosForGrams,
+} from "@/lib/food";
 import type { HubSnapshot, MealLog, UserSettings } from "@/lib/types";
 import { formatPaceAmount, pacePerWeekInUnit, type WeightPlan } from "@/lib/weight-plan";
 
@@ -153,10 +162,14 @@ export function HealthView({
 
   const [mealOpen, setMealOpen] = useState(false);
   const [mealForm, setMealForm] = useState(EMPTY_MEAL_FORM);
+  const [mealLogDate, setMealLogDate] = useState(today);
+  const [foodDay, setFoodDay] = useState(today);
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanned, setScanned] = useState<FoodProduct | null>(null);
+  const [amountMode, setAmountMode] = useState<AmountMode>("serving");
+  const [amountCount, setAmountCount] = useState("1");
 
   const [suppOpen, setSuppOpen] = useState(false);
   const [suppForm, setSuppForm] = useState({
@@ -165,7 +178,13 @@ export function HealthView({
     timing: "Morning",
   });
 
-  const todayMeals = snapshot.meals.filter((m) => m.logDate === today);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const yesterday = daysAgoISO(1, new Date(ty || 2026, (tm || 1) - 1, td || 1));
+  const dayMeals = snapshot.meals.filter((m) => m.logDate === foodDay);
+  const dayCalories = dayMeals.reduce((a, m) => a + m.calories, 0);
+  const dayProtein = dayMeals.reduce((a, m) => a + m.protein, 0);
+  const dayCarbs = dayMeals.reduce((a, m) => a + m.carbs, 0);
+  const dayFat = dayMeals.reduce((a, m) => a + m.fat, 0);
   const plan = analytics.health.weightPlan;
   const calorieGoal = plan.calorieTarget ?? settings.calorieGoal;
   const proteinGoal = plan.proteinTarget;
@@ -173,24 +192,40 @@ export function HealthView({
   const mealGroups = [
     ...MEAL_TYPES.map((type) => ({
       type,
-      items: todayMeals.filter((meal) => meal.mealType === type),
+      items: dayMeals.filter((meal) => meal.mealType === type),
     })),
     {
       type: "Other",
-      items: todayMeals.filter(
+      items: dayMeals.filter(
         (meal) => !MEAL_TYPES.includes(meal.mealType as (typeof MEAL_TYPES)[number]),
       ),
     },
   ].filter((group) => group.items.length > 0);
 
-  const calPct = Math.min(
-    100,
-    Math.round((analytics.health.todayCalories / Math.max(1, calorieGoal)) * 100),
-  );
-  const proPct = Math.min(
-    100,
-    Math.round((analytics.health.todayProtein / Math.max(1, proteinGoal)) * 100),
-  );
+  const calPct = Math.min(100, Math.round((dayCalories / Math.max(1, calorieGoal)) * 100));
+  const proPct = Math.min(100, Math.round((dayProtein / Math.max(1, proteinGoal)) * 100));
+  const weekSeries = analytics.health.dailyNutritionSeries;
+  const weekOnTrackNote = (() => {
+    if (plan.calorieTarget == null) {
+      return "Log meals for about a week so your calorie target can lock in against your weight goal.";
+    }
+    const avg = analytics.health.weekAvgCalories;
+    const target = plan.calorieTarget;
+    const delta = avg - target;
+    if (plan.direction === "gain") {
+      if (delta >= -100) return `Week avg ${avg} kcal — on track for ${formatPaceAmount(pacePerWeekInUnit(plan.pace, unit))} ${unit}/week gain.`;
+      return `Week avg ${avg} kcal — about ${Math.abs(delta)} kcal/day under your gain target.`;
+    }
+    if (plan.direction === "lose") {
+      if (delta <= 100) return `Week avg ${avg} kcal — on track for ${formatPaceAmount(pacePerWeekInUnit(plan.pace, unit))} ${unit}/week loss.`;
+      return `Week avg ${avg} kcal — about ${delta} kcal/day over your loss target.`;
+    }
+    if (plan.direction === "hold") {
+      if (Math.abs(delta) <= 150) return `Week avg ${avg} kcal — holding near your weight goal.`;
+      return `Week avg ${avg} kcal — ${delta > 0 ? "a bit high" : "a bit low"} vs your hold target.`;
+    }
+    return `Week avg ${avg} kcal vs ${target} kcal target.`;
+  })();
   const trendWeights = analytics.health.weightTrendSeries.map((point) => point.weight);
   const chartMin =
     trendWeights.length > 0 ? Math.min(...trendWeights, settings.targetWeight) - 0.8 : 0;
@@ -212,12 +247,31 @@ export function HealthView({
     });
   }
 
+  function applyScannedAmount(
+    product: FoodProduct,
+    mode: AmountMode,
+    countRaw: string,
+    baseForm = mealForm,
+  ) {
+    const count = Number(countRaw);
+    const grams = gramsFromAmount(product, mode, count) ?? product.servingGrams ?? 100;
+    const macros = macrosForGrams(product.per100g, grams);
+    return {
+      ...baseForm,
+      grams: String(grams),
+      calories: String(macros.calories),
+      protein: String(macros.protein),
+      carbs: String(macros.carbs),
+      fat: String(macros.fat),
+    };
+  }
+
   async function handleMealSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!mealForm.name.trim()) return;
     const grams = Number(mealForm.grams);
     await onAddMeal({
-      logDate: today,
+      logDate: mealLogDate,
       mealType: mealForm.mealType,
       name: mealForm.name.trim(),
       calories: Math.max(0, Math.round(Number(mealForm.calories) || 0)),
@@ -227,9 +281,11 @@ export function HealthView({
       barcode: scanned?.barcode ?? null,
       grams: scanned && grams > 0 ? grams : null,
     });
+    setFoodDay(mealLogDate);
     setMealForm(EMPTY_MEAL_FORM);
     setScanned(null);
     setScanError(null);
+    setAmountCount("1");
     setMealOpen(false);
   }
 
@@ -238,10 +294,27 @@ export function HealthView({
     if (!open) {
       setScanned(null);
       setScanError(null);
+      setAmountCount("1");
+    } else {
+      setMealLogDate(foodDay);
     }
   }
 
+  function updateAmountMode(mode: AmountMode) {
+    setAmountMode(mode);
+    if (!scanned) return;
+    setMealForm(applyScannedAmount(scanned, mode, amountCount));
+  }
+
+  function updateAmountCount(value: string) {
+    setAmountCount(value);
+    if (!scanned) return;
+    setMealForm(applyScannedAmount(scanned, amountMode, value));
+  }
+
   function updateGrams(value: string) {
+    setAmountMode("grams");
+    setAmountCount(value);
     const next = { ...mealForm, grams: value };
     const grams = Number(value);
     if (scanned && Number.isFinite(grams) && grams > 0) {
@@ -266,17 +339,14 @@ export function HealthView({
         setScanError(`No nutrition data found for barcode ${code}. Enter the macros manually.`);
         return;
       }
-      const grams = product.servingGrams ?? 100;
-      const macros = macrosForGrams(product.per100g, grams);
+      const mode = defaultAmountMode(product);
+      const count = "1";
       setScanned(product);
+      setAmountMode(mode);
+      setAmountCount(count);
       setMealForm((f) => ({
-        ...f,
+        ...applyScannedAmount(product, mode, count, f),
         name: product.name.slice(0, 120),
-        grams: String(grams),
-        calories: String(macros.calories),
-        protein: String(macros.protein),
-        carbs: String(macros.carbs),
-        fat: String(macros.fat),
       }));
     } catch (err) {
       setScanError(err instanceof Error ? err.message : "Barcode lookup failed.");
@@ -335,17 +405,66 @@ export function HealthView({
         onSave={onSaveSettings}
       />
 
+      {/* Weekly nutrition overview */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <History className="size-4 text-teal-600 dark:text-teal-400" />
+            This week&apos;s food
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">{weekOnTrackNote}</p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">Avg calories</p>
+              <p className="text-lg font-bold tabular-nums">{analytics.health.weekAvgCalories}</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">Avg protein</p>
+              <p className="text-lg font-bold tabular-nums">{analytics.health.weekAvgProtein}g</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">Calorie days</p>
+              <p className="text-lg font-bold tabular-nums">{analytics.health.calorieHitDays7d}/7</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">Protein days</p>
+              <p className="text-lg font-bold tabular-nums">{analytics.health.proteinHitDays7d}/7</p>
+            </div>
+          </div>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekSeries}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={36} />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: "0.75rem",
+                    border: "1px solid var(--border)",
+                    backgroundColor: "var(--card)",
+                  }}
+                />
+                <Bar dataKey="calories" name="Calories" fill="#14b8a6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="protein" name="Protein g" fill="#0f766e" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Nutrition & Macros */}
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <Utensils className="size-4 text-teal-600 dark:text-teal-400" />
-              Today&apos;s Food &amp; Macros
+              Food &amp; macros
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               {plan.calorieTarget != null
-                ? `${analytics.health.todayCalories} / ${calorieGoal} kcal • ${Math.max(0, calorieGoal - analytics.health.todayCalories)} kcal left on today's target`
+                ? `${dayCalories} / ${calorieGoal} kcal • ${Math.max(0, calorieGoal - dayCalories)} kcal left vs target`
                 : plan.intakeNote}
             </p>
           </div>
@@ -367,6 +486,47 @@ export function HealthView({
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
+          <div
+            role="tablist"
+            aria-label="Food day"
+            className="inline-flex rounded-lg bg-muted p-1"
+          >
+            {[
+              { id: today, label: "Today" },
+              { id: yesterday, label: "Yesterday" },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={foodDay === option.id}
+                onClick={() => setFoodDay(option.id)}
+                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${
+                  foodDay === option.id
+                    ? "bg-background shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+            <Select
+              value={weekSeries.some((d) => d.date === foodDay) ? foodDay : today}
+              onValueChange={(value) => value && setFoodDay(value)}
+            >
+              <SelectTrigger className="h-8 w-[7.5rem] border-0 bg-transparent shadow-none" aria-label="Pick a day">
+                <SelectValue placeholder="More days" />
+              </SelectTrigger>
+              <SelectContent>
+                {[...weekSeries].reverse().map((day) => (
+                  <SelectItem key={day.date} value={day.date}>
+                    {dayHeading(day.date, today)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 rounded-lg bg-muted/50 p-3">
               <div className="flex justify-between text-xs">
@@ -374,7 +534,7 @@ export function HealthView({
                 <span className="font-semibold tabular-nums">{calPct}%</span>
               </div>
               <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayCalories}{" "}
+                {dayCalories}{" "}
                 <span className="text-xs font-normal text-muted-foreground">/ {calorieGoal}</span>
               </p>
               <Progress value={calPct} className="h-1.5" />
@@ -385,14 +545,16 @@ export function HealthView({
                 <span className="font-semibold tabular-nums">{proPct}%</span>
               </div>
               <p className="text-base font-bold tabular-nums">
-                {analytics.health.todayProtein}g{" "}
+                {dayProtein}g{" "}
                 <span className="text-xs font-normal text-muted-foreground">/ {proteinGoal}g</span>
               </p>
               <Progress value={proPct} className="h-1.5" />
             </div>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
-            Carbs {analytics.health.todayCarbs}g / {settings.carbsGoal}g · Fat {analytics.health.todayFat}g / {settings.fatGoal}g
+            Carbs {dayCarbs}g / {settings.carbsGoal}g · Fat {dayFat}g / {settings.fatGoal}g
+            {" · "}
+            {dayHeading(foodDay, today)}
           </p>
 
           {repeats.length > 0 && (
@@ -409,7 +571,7 @@ export function HealthView({
                     className="h-8 text-xs"
                     onClick={() =>
                       void onAddMeal({
-                        logDate: today,
+                        logDate: foodDay,
                         mealType: meal.mealType,
                         name: meal.name,
                         calories: meal.calories,
@@ -428,9 +590,10 @@ export function HealthView({
             </div>
           )}
 
-          {todayMeals.length === 0 ? (
+          {dayMeals.length === 0 ? (
             <div className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
-              Nothing logged today. Scan a barcode or add a meal, and it stays here to repeat.
+              Nothing logged {foodDay === today ? "today" : `on ${dayHeading(foodDay, today).toLowerCase()}`}.
+              Scan a barcode or add a meal.
             </div>
           ) : (
             <div className="space-y-4">
@@ -812,7 +975,7 @@ export function HealthView({
           <DialogHeader>
             <DialogTitle>Log Meal</DialogTitle>
             <DialogDescription>
-              Add what you ate today with macros, or scan a barcode to fill them in.
+              Add what you ate with macros, or scan a pack and say how much of it you had.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleMealSubmit} className="space-y-3 pt-1">
@@ -844,11 +1007,43 @@ export function HealthView({
                   {scanned.per100g.carbs}g • F {scanned.per100g.fat}g
                 </p>
                 <p className="mt-0.5 text-muted-foreground">
-                  Barcode {scanned.barcode}. Macros update as you change the amount.
+                  {scanned.looksLikePack
+                    ? `Looks like a pack${scanned.quantityLabel ? ` (${scanned.quantityLabel})` : ""}${
+                        scanned.servingGrams ? ` · serving ~${scanned.servingGrams}g` : ""
+                      }${scanned.servingsPerPack ? ` · ~${scanned.servingsPerPack} servings` : ""}.`
+                    : scanned.servingGrams
+                      ? `Serving size ~${scanned.servingGrams}g.`
+                      : "Enter how much you ate."}{" "}
+                  Macros update with the amount.
                 </p>
               </div>
             )}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-1">
+                <Label>Day</Label>
+                <Select
+                  value={mealLogDate}
+                  onValueChange={(v) => {
+                    if (v) setMealLogDate(v);
+                  }}
+                >
+                  <SelectTrigger className="w-full" aria-label="Meal log date">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={today}>Today</SelectItem>
+                    <SelectItem value={yesterday}>Yesterday</SelectItem>
+                    {[...weekSeries]
+                      .reverse()
+                      .filter((day) => day.date !== today && day.date !== yesterday)
+                      .map((day) => (
+                        <SelectItem key={day.date} value={day.date}>
+                          {dayHeading(day.date, today)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="min-w-0 space-y-1">
                 <Label>Meal</Label>
                 <Select
@@ -869,27 +1064,77 @@ export function HealthView({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="col-span-2 space-y-1">
-                <Label>Food / Dish</Label>
-                <Input
-                  value={mealForm.name}
-                  onChange={(e) => setMealForm({ ...mealForm, name: e.target.value })}
-                  placeholder="e.g. Steak, rice & broccoli"
-                  required
-                />
-              </div>
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Label>Food / Dish</Label>
+              <Input
+                value={mealForm.name}
+                onChange={(e) => setMealForm({ ...mealForm, name: e.target.value })}
+                placeholder="e.g. Steak, rice & broccoli"
+                required
+              />
             </div>
             {scanned && (
-              <div className="min-w-0 space-y-1">
-                <Label htmlFor="meal-grams">Amount eaten (g)</Label>
-                <Input
-                  id="meal-grams"
-                  type="number"
-                  inputMode="decimal"
-                  value={mealForm.grams}
-                  onChange={(e) => updateGrams(e.target.value)}
-                  required
-                />
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {scanned.looksLikePack ? "How much of the pack are you eating?" : "How much are you eating?"}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <Label>Measure</Label>
+                    <Select
+                      value={amountMode}
+                      onValueChange={(v) => {
+                        if (v === "serving" || v === "grams" || v === "pack") updateAmountMode(v);
+                      }}
+                    >
+                      <SelectTrigger className="w-full" aria-label="Amount measure">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {scanned.servingGrams && (
+                          <SelectItem value="serving">
+                            Servings{scanned.servingGrams ? ` (~${scanned.servingGrams}g)` : ""}
+                          </SelectItem>
+                        )}
+                        <SelectItem value="grams">Grams</SelectItem>
+                        {(scanned.packGrams || scanned.servingsPerPack) && (
+                          <SelectItem value="pack">Whole packs</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <Label htmlFor="meal-amount">
+                      {amountMode === "serving"
+                        ? "Servings"
+                        : amountMode === "pack"
+                          ? "Packs"
+                          : "Grams"}
+                    </Label>
+                    <Input
+                      id="meal-amount"
+                      type="number"
+                      inputMode="decimal"
+                      min={amountMode === "grams" ? "1" : "0.25"}
+                      step={amountMode === "grams" ? "1" : "0.25"}
+                      value={amountMode === "grams" ? mealForm.grams : amountCount}
+                      onChange={(e) =>
+                        amountMode === "grams"
+                          ? updateGrams(e.target.value)
+                          : updateAmountCount(e.target.value)
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Logging {mealForm.grams || "—"}g
+                  {amountMode === "serving" && scanned.servingGrams
+                    ? ` (${amountCount || "?"} × ${scanned.servingGrams}g)`
+                    : ""}
+                  .
+                </p>
               </div>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

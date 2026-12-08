@@ -112,6 +112,19 @@ export interface HubAnalytics {
     avgSleep7d: number | null;
     avgWater7d: number | null;
     proteinHitDays7d: number;
+    calorieHitDays7d: number;
+    weekAvgCalories: number;
+    weekAvgProtein: number;
+    dailyNutritionSeries: {
+      date: string;
+      label: string;
+      calories: number;
+      protein: number;
+      calorieGoal: number;
+      proteinGoal: number;
+      calorieHit: boolean;
+      proteinHit: boolean;
+    }[];
     supplementsWithStatus: SupplementWithStatus[];
     supplementsTakenToday: number;
     supplementsTotal: number;
@@ -452,15 +465,36 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
     })),
   });
 
-  // Count how many of the last 7 days hit >= 85% of the protein target for current weight
+  const calorieGoalForHits = weightPlan.calorieTarget ?? settings.calorieGoal;
+  const dailyNutritionSeries = [];
   let proteinHitDays7d = 0;
-  for (let i = 0; i < 7; i++) {
+  let calorieHitDays7d = 0;
+  let weekCalSum = 0;
+  let weekProSum = 0;
+  for (let i = 6; i >= 0; i--) {
     const d = daysAgoISO(i, baseDate);
-    const p = snapshot.meals
-      .filter((m) => m.logDate === d)
-      .reduce((a, m) => a + m.protein, 0);
-    if (p >= weightPlan.proteinTarget * 0.85) proteinHitDays7d++;
+    const dayMeals = snapshot.meals.filter((m) => m.logDate === d);
+    const calories = dayMeals.reduce((a, m) => a + m.calories, 0);
+    const protein = dayMeals.reduce((a, m) => a + m.protein, 0);
+    const calorieHit = calorieGoalForHits > 0 && calories >= calorieGoalForHits * 0.85 && calories <= calorieGoalForHits * 1.15;
+    const proteinHit = protein >= weightPlan.proteinTarget * 0.85;
+    if (proteinHit) proteinHitDays7d++;
+    if (calorieHit) calorieHitDays7d++;
+    weekCalSum += calories;
+    weekProSum += protein;
+    dailyNutritionSeries.push({
+      date: d,
+      label: i === 0 ? "Today" : i === 1 ? "Yday" : formatShortDate(d),
+      calories,
+      protein,
+      calorieGoal: calorieGoalForHits,
+      proteinGoal: weightPlan.proteinTarget,
+      calorieHit,
+      proteinHit,
+    });
   }
+  const weekAvgCalories = Math.round(weekCalSum / 7);
+  const weekAvgProtein = Math.round(weekProSum / 7);
 
   // Supplements & streaks
   const takenDatesBySupp = new Map<string, Set<string>>();
@@ -632,6 +666,10 @@ export function computeHubAnalytics(snapshot: HubSnapshot): HubAnalytics {
       avgSleep7d,
       avgWater7d,
       proteinHitDays7d,
+      calorieHitDays7d,
+      weekAvgCalories,
+      weekAvgProtein,
+      dailyNutritionSeries,
       supplementsWithStatus,
       supplementsTakenToday,
       supplementsTotal,
