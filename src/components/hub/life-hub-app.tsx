@@ -349,6 +349,23 @@ export function LifeHubApp() {
     );
   }
 
+  async function handleEditSession(
+    id: string,
+    payload: {
+      client: string;
+      project: string;
+      hourlyRate: number;
+      durationMinutes: number;
+      notes: string;
+    },
+  ) {
+    await mutate(
+      `/api/work/sessions/${id}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+      "Shift updated & synced to Finances",
+    );
+  }
+
   async function handleMarkPaid(payment: {
     sessionIds: string[];
     expenseIds: string[];
@@ -1054,6 +1071,7 @@ export function LifeHubApp() {
                 onSaveSettings={handleSaveSettings}
                 onLogManualShift={handleLogManualShift}
                 onDeleteSession={handleDeleteSession}
+                onEditSession={handleEditSession}
                 onMarkPaid={handleMarkPaid}
                 onUndoPayment={handleUndoPayment}
                 onLogWorkExpense={async (exp) =>

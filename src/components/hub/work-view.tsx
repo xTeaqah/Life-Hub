@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Briefcase,
+  Pencil,
   Plus,
   Receipt,
   Trash2,
@@ -42,7 +43,7 @@ import {
 import { OwedCard } from "@/components/hub/owed-card";
 import { PaidFromChoice, type PaidFrom } from "@/components/hub/paid-from-choice";
 import { TimeClock } from "@/components/hub/time-clock";
-import type { HubSnapshot, UserSettings } from "@/lib/types";
+import type { HubSnapshot, UserSettings, WorkSession } from "@/lib/types";
 import {
   LONG_SHIFT_BONUS_GBP,
   LONG_SHIFT_HOURS,
@@ -67,6 +68,16 @@ interface WorkViewProps {
     notes: string;
   }) => Promise<void>;
   onDeleteSession: (id: string) => Promise<void>;
+  onEditSession: (
+    id: string,
+    payload: {
+      client: string;
+      project: string;
+      hourlyRate: number;
+      durationMinutes: number;
+      notes: string;
+    },
+  ) => Promise<void>;
   onMarkPaid: (payment: {
     sessionIds: string[];
     expenseIds: string[];
@@ -95,6 +106,7 @@ export function WorkView({
   onSaveSettings,
   onLogManualShift,
   onDeleteSession,
+  onEditSession,
   onMarkPaid,
   onUndoPayment,
   onLogWorkExpense,
@@ -114,6 +126,16 @@ export function WorkView({
     hourlyRate: String(settings.defaultHourlyRate),
     hours: "4",
     date: today,
+    notes: "",
+  });
+
+  // Edit finished shift modal
+  const [editingSession, setEditingSession] = useState<WorkSession | null>(null);
+  const [editForm, setEditForm] = useState({
+    client: "",
+    project: "",
+    hourlyRate: "",
+    hours: "",
     notes: "",
   });
 
@@ -156,6 +178,31 @@ export function WorkView({
       notes: manualForm.notes.trim(),
     });
     setManualOpen(false);
+  }
+
+  function openEditSession(session: WorkSession) {
+    setEditingSession(session);
+    setEditForm({
+      client: session.client,
+      project: session.project,
+      hourlyRate: String(session.hourlyRate),
+      hours: String(Math.round((session.durationMinutes / 60) * 100) / 100),
+      notes: session.notes,
+    });
+  }
+
+  async function handleEditSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingSession) return;
+    const mins = Math.max(1, Math.round((Number(editForm.hours) || 0) * 60));
+    await onEditSession(editingSession.id, {
+      client: editForm.client.trim() || "General",
+      project: editForm.project.trim(),
+      hourlyRate: Number(editForm.hourlyRate) || settings.defaultHourlyRate,
+      durationMinutes: mins,
+      notes: editForm.notes.trim(),
+    });
+    setEditingSession(null);
   }
 
   async function handleExpenseSubmit(e: React.FormEvent) {
@@ -274,10 +321,21 @@ export function WorkView({
                               )}
                             </p>
                           </div>
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1.5 sm:gap-3">
                             <span className="text-sm font-semibold text-emerald-600 tabular-nums dark:text-emerald-400">
                               +{formatCurrencyExact(s.earnings, currency)}
                             </span>
+                            {s.paidAt == null && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-8 text-muted-foreground hover:text-foreground"
+                                onClick={() => openEditSession(s)}
+                                aria-label="Edit work session"
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                            )}
                             <Button
                               variant="ghost"
                               size="icon"
@@ -607,6 +665,102 @@ export function WorkView({
               </Button>
               <Button type="submit" disabled={busy}>
                 Save Shift
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Finished Shift Dialog */}
+      <Dialog
+        open={editingSession !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingSession(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Shift</DialogTitle>
+            <DialogDescription>
+              Fix duration or details after clocking out. Earnings and the Finances income entry
+              update automatically. Shifts of {LONG_SHIFT_HOURS}+ hours keep the £
+              {LONG_SHIFT_BONUS_GBP} bonus.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditSubmit} className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-1">
+                <Label>Client</Label>
+                <Input
+                  value={editForm.client}
+                  onChange={(e) => setEditForm({ ...editForm, client: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <Label>Project</Label>
+                <Input
+                  value={editForm.project}
+                  onChange={(e) => setEditForm({ ...editForm, project: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-1">
+                <Label>Hours</Label>
+                <Input
+                  type="number"
+                  step="0.25"
+                  min="0.25"
+                  max="24"
+                  value={editForm.hours}
+                  onChange={(e) => setEditForm({ ...editForm, hours: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <Label>Rate / hr</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={editForm.hourlyRate}
+                  onChange={(e) => setEditForm({ ...editForm, hourlyRate: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+            {(() => {
+              const mins = Math.max(1, Math.round((Number(editForm.hours) || 0) * 60));
+              const rate = Number(editForm.hourlyRate) || 0;
+              const preview = computeSessionEarnings(mins, rate);
+              return (
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Updated pay: {formatCurrencyExact(preview.earnings, currency)}
+                  {preview.longShift
+                    ? ` (includes £${LONG_SHIFT_BONUS_GBP} long-shift bonus)`
+                    : ""}
+                </p>
+              );
+            })()}
+            <div className="min-w-0 space-y-1">
+              <Label>Notes</Label>
+              <Textarea
+                rows={2}
+                value={editForm.notes}
+                onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
+                placeholder="Optional notes"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingSession(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Save Changes
               </Button>
             </DialogFooter>
           </form>
